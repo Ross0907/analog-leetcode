@@ -33,6 +33,12 @@ type SavedProbe = Omit<CircuitJsProbe, 'element'> & { elementIndex: number };
 type SavedCircuit = { version: 1; circuit: string; probes: SavedProbe[]; duration?: number; samples?: number; analysisSettings?: NativeAnalysisSettings; starterRevision?: string };
 const starterRevision = (text: string) => { let hash = 2166136261; for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619); return (hash >>> 0).toString(16); };
 type AnalysisConfig = { initialNetlist: string; probe?: string | readonly string[]; challengeSlug?: string; judge?: JudgeKind; requireSchematic?: boolean };
+
+function startsWithNativeCapture(type: NativeAnalysisSettings['type'], starterType: NativeAnalysisSettings['type']) {
+  // DC lessons provide a live voltage readout before any explicit SPICE run.
+  return type === 'transient' || (type === 'operating-point' && starterType === 'operating-point');
+}
+
 export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUITJS_LAB_STARTER, storageKey = 'lab', modelNote, onPrepareGrading, analysis, recommendedProbes, wiringInstructions, analysisDefaults, preferredInstrument, designChecks, acquisitionMode }: { fillWindow?: boolean; initialCircuit?: string; storageKey?: string; modelNote?: string; onPrepareGrading?: (document: CircuitDocument, deck: string) => void; analysis?: AnalysisConfig; recommendedProbes?: readonly string[]; wiringInstructions?: readonly string[]; analysisDefaults?: Partial<NativeAnalysisSettings>; preferredInstrument?: 'scope' | 'logic' | 'dc'; designChecks?: readonly DesignCheck[]; acquisitionMode?: 'restart-record' | 'live' }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const apiRef = useRef<CircuitJsApi | null>(null);
@@ -75,18 +81,33 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const [selectedCurrent, setSelectedCurrent] = useState('');
   const defaultDuration = analysisDefaults?.duration !== undefined ? String(analysisDefaults.duration) : storageKey === 'mosfet-gate-drive' ? '0.000004' : storageKey === 'transimpedance-stability' ? '0.00002' : '0.01';
   const defaultSamples = String(analysisDefaults?.samples ?? 65536);
+  const starterAnalysisType = analysisDefaults?.type ?? (
+    /^\s*\.ac\b/im.test(analysis?.initialNetlist ?? '') ? 'ac-sweep'
+      : /^\s*\.dc\b/im.test(analysis?.initialNetlist ?? '') ? 'dc-sweep'
+      : /^\s*\.op\b/im.test(analysis?.initialNetlist ?? '') ? 'operating-point'
+      : 'transient'
+  );
+  const starterSettings: NativeAnalysisSettings = {
+    startHz: 10, stopHz: 100000, dcStart: 0, dcStop: 5, dcStep: .05,
+    ...analysisDefaults,
+    type: starterAnalysisType,
+    duration: Number(defaultDuration),
+    samples: Number(defaultSamples),
+  };
+  const starterUsesNativeCapture = startsWithNativeCapture(starterAnalysisType, starterAnalysisType);
+  const starterShowsTimeControls = starterUsesNativeCapture || starterAnalysisType === 'ac-sweep';
   const [duration, setDuration] = useState(defaultDuration);
   const [samples, setSamples] = useState(defaultSamples);
   const [capturing, setCapturing] = useState(false);
   const [captureProgress, setCaptureProgress] = useState(0);
-  const [timeControlsOpen, setTimeControlsOpen] = useState(true);
+  const [timeControlsOpen, setTimeControlsOpen] = useState(starterShowsTimeControls);
   const [payload, setPayload] = useState<SimulationPayload | null>(null);
   const [tab, setTab] = useState<'editor' | 'instruments' | 'analysis'>('instruments');
   const [layout, setLayout] = useState<'tabs' | 'stacked' | 'split'>('split');
   const [live, setLive] = useState(false);
   const [liveDepth, setLiveDepth] = useState(0);
   const [spicePayload, setSpicePayload] = useState<SimulationPayload | null>(null);
-  const [resultSource, setResultSource] = useState<'circuit' | 'spice'>(() => (analysisDefaults?.type ?? (analysis?.initialNetlist.match(/^\s*\.ac\b/m) ? 'ac-sweep' : 'transient')) === 'ac-sweep' ? 'spice' : 'circuit');
+  const [resultSource, setResultSource] = useState<'circuit' | 'spice'>(starterUsesNativeCapture ? 'circuit' : 'spice');
   const [modelNotes, setModelNotes] = useState<string[]>([]);
   const [instrumentMaximized, setInstrumentMaximized] = useState(false);
   const [captureOrigin, setCaptureOrigin] = useState<'restart' | 'continue'>('restart');
@@ -108,7 +129,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const [resizing, setResizing] = useState(false);
   const [schematicTheme, setSchematicTheme] = useState<'follow' | 'light' | 'dark'>('follow');
   const themeRef = useRef(schematicTheme);
-  const [analysisSettings, setAnalysisSettings] = useState<NativeAnalysisSettings>({ type: analysis?.initialNetlist.match(/^\s*\.ac\b/m) ? 'ac-sweep' : analysis?.initialNetlist.match(/^\s*\.op\b/m) ? 'operating-point' : 'transient', duration: .01, samples: 65536, startHz: 10, stopHz: 100000, dcStart: 0, dcStop: 5, dcStep: .05, ...analysisDefaults });
+  const [analysisSettings, setAnalysisSettings] = useState(starterSettings);
   const settingsRef = useRef(analysisSettings);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => { if (event.key !== 'Escape') return; setSelectedProbeId(null); setSelectedSpiceTraceId(null); setLabelEditor(false); modeRef.current='edit';setMode('edit'); apiRef.current?.cancelDrawing(); const canvas=iframeRef.current?.contentDocument?.querySelector('canvas');if(canvas)canvas.style.cursor=''; };
@@ -253,8 +274,10 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     setUpdatedStarter(false);
     setDuration(defaultDuration); setSamples(defaultSamples); setCaptureOrigin('restart');
     updateProbes([]); setPayload(null); setSpicePayload(null); previousElementsRef.current = [];
-    settingsRef.current = { ...settingsRef.current, models: {}, sourceOverrides: {}, acSource: undefined, dcSource: undefined, settleDuration: 0, ...analysisDefaults };
-    setAnalysisSettings(settingsRef.current);
+    settingsRef.current = starterSettings;
+    setAnalysisSettings(starterSettings);
+    setResultSource(starterUsesNativeCapture ? 'circuit' : 'spice');
+    setTimeControlsOpen(starterShowsTimeControls);
     api.importCircuit(neutralCircuitJsPresentation(initialCircuit), false); api.compactComponentLeads?.();
     try {
       for (const [index, source] of Object.entries(settingsRef.current.sourceOverrides ?? {})) applyNativeSource(api, Number(index), source, Number(defaultDuration));
@@ -301,7 +324,13 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
             starter = validateCircuitJsText(saved.circuit); restoredProbesRef.current = Array.isArray(saved.probes) ? saved.probes.slice(0, MAX_CIRCUITJS_PROBES) : null;
             if (typeof saved.duration === 'number' && saved.duration >= 1e-9 && saved.duration <= 10) setDuration(String(saved.duration));
             if (typeof saved.samples === 'number' && Number.isInteger(saved.samples) && saved.samples >= 128 && saved.samples <= 131072) setSamples(String(saved.samples));
-            if (saved.analysisSettings && typeof saved.analysisSettings === 'object') { settingsRef.current = { ...settingsRef.current, ...saved.analysisSettings }; setAnalysisSettings(settingsRef.current); setResultSource(settingsRef.current.type === 'ac-sweep' ? 'spice' : 'circuit'); }
+            if (saved.analysisSettings && typeof saved.analysisSettings === 'object') {
+              settingsRef.current = { ...settingsRef.current, ...saved.analysisSettings };
+              setAnalysisSettings(settingsRef.current);
+              const useNativeCapture = startsWithNativeCapture(settingsRef.current.type, starterAnalysisType);
+              setResultSource(useNativeCapture ? 'circuit' : 'spice');
+              setTimeControlsOpen(useNativeCapture || settingsRef.current.type === 'ac-sweep');
+            }
           }
         } catch { /* Corrupt or unavailable local storage leaves the authored starter intact. */ }
         api.onanalyze = () => {
@@ -447,6 +476,8 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
           nativeDocument.removeEventListener('keydown', escape, true);
         };
         setReady(true); setStatus('Editor ready. Draw circuits, choose any node, and capture multiple probes.');
+        // Allow restored capture duration and sample count to reach the render.
+        return;
       }
       setRunning(api.isRunning());
       // Paused edits change the native element list before the next solve. Refresh
@@ -457,7 +488,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         setCircuitVersion(value => value + 1);
       }
       const stop = api.getStopMessage();
-      if (!initialRecordRef.current && settingsRef.current.type !== 'ac-sweep' && api.resetSimulation && probesRef.current.some(probe => probe.enabled) && !stop) { initialRecordRef.current = true; captureRef.current(); }
+      if (!initialRecordRef.current && startsWithNativeCapture(settingsRef.current.type, starterAnalysisType) && api.resetSimulation && probesRef.current.some(probe => probe.enabled) && !stop) { initialRecordRef.current = true; captureRef.current(); }
       if (stop) { setError(stop); cancelCaptureRef.current?.(stop); if (liveRef.current) { liveRef.current.stop(); liveRef.current = null; setLive(false); } }
       if (liveRef.current && !liveRef.current.stopped && performance.now() - lastPublishedRef.current >= 500) {
         const result = liveRef.current.snapshot();
@@ -475,7 +506,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       if (apiRef.current) { apiRef.current.setSimRunning(false); apiRef.current.onanalyze = undefined; }
       apiRef.current = null;
     };
-  }, [initialCircuit, storageKey, recommendedKey, currentStarterRevision]);
+  }, [initialCircuit, storageKey, recommendedKey, currentStarterRevision, starterAnalysisType]);
   function saveCircuit(download: boolean) {
     const api = apiRef.current; if (!api) return;
     const circuit = api.exportCircuit();
@@ -657,7 +688,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     </details>
     <div ref={instrumentRef} className={styles.instruments}>
       {error && <p className={styles.error} role="alert">{error}</p>}
-      {(spicePayload || analysisSettings.type === 'ac-sweep') && <div className={styles.sourceSwitch} role="group" aria-label="Analysis displays"><button type="button" aria-pressed={resultSource === 'circuit'} onClick={() => { setResultSource('circuit'); setTimeControlsOpen(true); }}>Circuit probes</button><button type="button" aria-pressed={resultSource === 'spice'} onClick={() => { setResultSource('spice'); setTimeControlsOpen(false); }}>{analysisSettings.type === 'ac-sweep' || spicePayload?.analysis === 'ac' ? 'AC sweep' : 'SPICE response'}</button></div>}
+      {(spicePayload || analysisSettings.type === 'ac-sweep' || analysisSettings.type === 'dc-sweep') && <div className={styles.sourceSwitch} role="group" aria-label="Analysis displays"><button type="button" aria-pressed={resultSource === 'circuit'} onClick={() => { setResultSource('circuit'); setTimeControlsOpen(true); }}>Circuit probes</button><button type="button" aria-pressed={resultSource === 'spice'} onClick={() => { setResultSource('spice'); setTimeControlsOpen(false); }}>{analysisSettings.type === 'ac-sweep' || spicePayload?.analysis === 'ac' ? 'AC sweep' : analysisSettings.type === 'dc-sweep' || spicePayload?.analysis === 'dc-sweep' ? 'DC sweep' : 'SPICE response'}</button></div>}
       {displayedPayload && <div className={styles.resultHeading} role="status"><h2>{resultName(displayedPayload)}</h2><span>{displayedPayload.engine === 'circuitjs1' ? 'Circuit probes' : 'SPICE'} · {displayedPayload.x.length ? `${displayedPayload.x.length.toLocaleString()} points` : `${displayedPayload.operatingPoint.length} readings`}</span>{displayedPayload.analysis === 'transient' && analysisSettings.type !== 'transient' && <small>Choose “{analysisAction}” above to show its response.</small>}</div>}
       {displayedPayload && displayedPayload.warnings.map((warning) => <p className={styles.note} key={warning}>{warning}</p>)}
       {displayedPayload ? <ScopeResult payload={displayedPayload} preferredInstrument={preferredInstrument === 'dc' ? 'dc' : 'scope'} recordDuration={Number(duration)+(analysisSettings.settleDuration??0)} onMaximizedChange={setInstrumentMaximized} view={instrumentView} onViewChange={setInstrumentView} fftQuality={fftQuality} onFftQualityChange={resultSource==='spice' && !spiceLinked ? undefined : changeFftQuality} fftBusy={capturing||spiceRunning} fftLength={fftLength} onFftLengthChange={setFftLength} selectedTraceIds={resultSource==='spice' ? selectedSpiceTraceIds.length ? selectedSpiceTraceIds : selectedTraceId ? [selectedTraceId] : [] : selectedProbeIds} selectedTraceId={selectedTraceId} onSelectTrace={selectTrace} onRequestCapture={resultSource==='spice' && !spiceLinked ? undefined : requestFftCapture}/> : <div className={styles.empty}><Waves size={30}/><strong>{spiceRunning ? 'Simulating the current circuit…' : resultSource === 'spice' ? analysisAction : 'Watch your circuit respond'}</strong><p>{resultSource === 'spice' ? analysisSettings.type === 'ac-sweep' ? 'Run the AC sweep above. Bode magnitude and phase will appear here.' : analysisSettings.type === 'dc-sweep' ? 'Run the DC sweep above. The source-to-output transfer curve will appear here.' : 'Run the selected analysis above to display its results here.' : 'Set Duration and Samples / probe above, then capture all enabled probes together. Scope, FFT and logic use that same measured record.'}</p></div>}</div>

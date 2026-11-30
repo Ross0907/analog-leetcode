@@ -7,9 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: "Deploy the validated main branch to the existing Cloudflare Worker"
+        description: "Deploy the validated main branch"
         type: boolean
         default: false
+      target:
+        description: "Production hosting target"
+        type: choice
+        options: [pages, worker]
+        default: pages
 
 permissions:
   contents: read
@@ -84,8 +89,13 @@ jobs:
       - name: Verify Cloudflare bundle
         run: test -f dist/server/wrangler.json
 
-  deploy:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)) }}
+      - name: Verify Cloudflare Pages packaging
+        run: |
+          node --test tests/pages-deployment.test.mjs
+          node scripts/prepare-pages.mjs
+
+  deploy-worker:
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'push' && vars.DEPLOY_TO_WORKER == 'true' && vars.CLOUDFLARE_PAGES_PROJECT == '') || (github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.target == 'worker')) }}
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -138,7 +148,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.149.0"
+          wranglerVersion: "4.168.0"
           command: deploy --config dist/server/wrangler.json --secrets-file "${{ steps.deployment.outputs.secrets_file }}"
 
       - name: Remove temporary deployment secret file
@@ -146,3 +156,45 @@ jobs:
         env:
           DEPLOYMENT_SECRETS_FILE: ${{ steps.deployment.outputs.secrets_file }}
         run: node -e "if (process.env.DEPLOYMENT_SECRETS_FILE) require('node:fs').rmSync(process.env.DEPLOYMENT_SECRETS_FILE, { force:true });"
+
+  deploy-pages:
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'push' && vars.CLOUDFLARE_PAGES_PROJECT != '') || (github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.target == 'pages')) }}
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+      D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+      D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "24"
+          check-latest: true
+          cache: npm
+
+      - name: Check Cloudflare Pages project and runtime settings
+        run: node scripts/prepare-deployment.mjs --check-pages
+
+      - name: Use project npm
+        run: npm install --global npm@12.0.2
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build checked Pages bundle
+        run: |
+          npm run build
+          node scripts/audit-simulator-provenance.mjs --release
+          node scripts/prepare-pages.mjs
+
+      - name: Publish production Pages deployment
+        working-directory: out/pages
+        run: node ../../node_modules/wrangler/bin/wrangler.js pages deploy --project-name "$CLOUDFLARE_PAGES_PROJECT" --branch main --no-bundle

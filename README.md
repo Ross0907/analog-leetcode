@@ -29,7 +29,7 @@ CircuitJS and ngspice use different device models. Current-schematic SPICE suppo
 
 ## Practice and accounts
 
-The analog library contains **38 problems**, including converter foundations, two parts-only wiring exercises, and six new expert designs covering residue amplification, DAC settling, SAR timing, reconstruction filtering, TIA compensation and flash threshold calibration. Prerequisite exercises can supply reusable native circuit blocks for later designs. Expert targets are measured from real ngspice results as local practice feedback; supported fixed-topology exercises use the separate server judge.
+The analog library contains **49 problems**, including converter foundations, parts-only wiring exercises, and expert designs covering residue amplification, DAC settling, SAR timing, reconstruction filtering, TIA compensation and flash threshold calibration. Prerequisite exercises can supply reusable native circuit blocks for later designs. Expert targets are measured from real ngspice results as local practice feedback; supported fixed-topology exercises use the separate server judge.
 
 Problem descriptions support expanded, compact and hidden modes. Search, difficulty/domain/progress filters, adjacent navigation and random selection help navigate the library. Worked-answer completion is stored on the current device. Five supported fixed-topology exercises save verified progress to Cloudflare D1 when signed in.
 
@@ -70,9 +70,9 @@ Browser tests start an isolated local server, initialize its own D1 database wit
 
 ## Hosting
 
-Cloudflare Workers serves the complete application; GitHub Pages publishes the static showcase. Vite emits `dist/server/wrangler.json` and client assets, including same-origin CircuitJS files. See [deployment setup and release checks](docs/deployment.md) for GitHub settings, Worker secrets, database initialization and rollback.
+The complete application runs on Cloudflare Pages Functions or Workers. Pages provides a `pages.dev` address and can serve a custom hostname. GitHub Pages publishes the project showcase. See [deployment setup and release checks](docs/deployment.md) for configuration and database initialization.
 
-D1 uses the `DB` binding. Supply `D1_DATABASE_ID` and `D1_DATABASE_NAME` at build time. Initialize a **new** database using the SQL migrations in `drizzle/`; existing databases retain their schema and data. Configure Worker secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `RATE_LIMIT_HMAC_SECRET` (at least 32 bytes). Supabase redirect URLs and email setup are documented in [docs/supabase.md](docs/supabase.md).
+D1 uses the `DB` binding. Supply `D1_DATABASE_ID` and `D1_DATABASE_NAME` at build time. Initialize a **new** database using the SQL migrations in `drizzle/`; existing databases retain their schema and data. Configure runtime secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `RATE_LIMIT_HMAC_SECRET` (at least 32 bytes). Supabase redirect URLs and email setup are documented in [docs/supabase.md](docs/supabase.md).
 
 Build output, caches, local credentials and test captures are excluded from source control.
 

@@ -22,7 +22,7 @@ A legacy `anon` JWT may be supplied as `SUPABASE_ANON_KEY` instead. A secret key
 
 For local Cloudflare development, put these values in the ignored `.dev.vars` file at the repository root and restart the development server. Portable Node runtimes read the same environment variable names from `process.env`.
 
-For production, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as runtime secrets on the existing Cloudflare Worker using its Settings → Variables and Secrets screen or Wrangler with `--config dist/server/wrangler.json`. Worker secrets survive ordinary application deployments; configure them on each deployed environment. Keep credentials out of committed configuration and build artifacts. The static GitHub Pages project page does not run accounts; the Cloudflare application does.
+For production, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as runtime secrets in the application host's settings. Cloudflare Pages uses the project's Production variables and secrets. The existing Worker uses its own Settings → Variables and Secrets screen or Wrangler with `--config dist/server/wrangler.json`. Configure each deployed environment separately. Keep credentials out of committed configuration and build artifacts.
 
 Until valid configuration is present, the account page clearly says sign-in is unavailable and disables account form submission. Anonymous circuit practice remains usable. A successful build does not prove that a remote Supabase project or email provider is connected.
 

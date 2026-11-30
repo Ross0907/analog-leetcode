@@ -1,6 +1,17 @@
 # GitHub Actions and Cloudflare deployment
 
-The application deploys to the existing Cloudflare Worker **anacode**. Pull requests run validation only. The deploy job runs after successful validation on a push to `main`; creating this feature branch or its pull request does not deploy it. To retry deployment after configuring settings, choose **Run workflow**, select `main`, and enable **deploy**. Manual runs on a feature branch cannot deploy, and manual runs without that option only validate. The separate GitHub Pages workflow publishes only the static project showcase.
+Pull requests validate both Cloudflare build formats. On a push to `main`, setting `CLOUDFLARE_PAGES_PROJECT` selects Pages. Setting `DEPLOY_TO_WORKER=true` with no Pages project selects the existing Worker **anacode**. To deploy manually, run **CI and Deploy** on `main`, enable **deploy**, and select **pages** or **worker**. GitHub Pages publishes the static project showcase through its own workflow.
+
+## Cloudflare Pages
+
+1. Create a [Direct Upload Pages project](https://developers.cloudflare.com/pages/get-started/direct-upload/) with production branch `main`, in the Cloudflare account that owns the D1 database. Set the GitHub Actions variable `CLOUDFLARE_PAGES_PROJECT` to that project name.
+2. Configure the account, token and D1 settings below. The token needs permission to deploy Cloudflare Pages projects in that account.
+3. In the Pages project's Production settings, add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `RATE_LIMIT_HMAC_SECRET` as encrypted secrets. The workflow checks those names before uploading. Values configured on a Worker are scoped to that Worker.
+4. Configure the Pages address in Supabase's [email redirect settings](supabase.md#email-configuration), then deploy. The build serves the circuit editor and HDL runtime with same-origin assets alongside the server routes. Check `/lab`, `/hdl`, `/login`, and the account and saved-progress flows.
+
+For a custom hostname, add it in Pages before setting the corresponding DNS record. Add the final hostname in Supabase too so signup and reset links return visitors to the right origin. [Cloudflare custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)
+
+To prepare a local Pages bundle, run `npm run build` followed by `node scripts/prepare-pages.mjs`. The Pages files and Wrangler configuration are generated in `out/pages`.
 
 ## Required production configuration
 
@@ -8,7 +19,7 @@ In the **application repository**, open Settings → Secrets and variables → A
 
 | Kind | Name | Value |
 | --- | --- | --- |
-| Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare token allowed to deploy the Worker in the selected account. |
+| Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare token allowed to deploy the selected Pages project or Worker. |
 | Secret | `CLOUDFLARE_ACCOUNT_ID` | The 32-character Cloudflare account ID. |
 | Variable | `D1_DATABASE_ID` | The real existing D1 database UUID. Local placeholder IDs are rejected. |
 | Variable | `D1_DATABASE_NAME` | That database's name. |
@@ -17,7 +28,7 @@ Secrets belonging to a different GitHub repository or to an unselected GitHub en
 
 If another developer configured the application, first identify the Cloudflare account that owns the existing `anacode` Worker and D1 database. Have the account owner grant suitable access or provide a scoped deployment token through GitHub's secret settings. Confirm that `CLOUDFLARE_ACCOUNT_ID` and the D1 variables belong to that same account. Secrets already stored on that Worker can stay there: neither the workflow nor the account owner needs to recover and print their values. Access to a different developer's Cloudflare account does not transfer automatically with GitHub repository access.
 
-The Worker also requires these three runtime secrets:
+Both targets require these three runtime secrets:
 
 | Name | Required value |
 | --- | --- |
@@ -25,9 +36,9 @@ The Worker also requires these three runtime secrets:
 | `SUPABASE_PUBLISHABLE_KEY` | A Supabase publishable key, or a legacy public `anon` JWT. Never a secret/service-role key. |
 | `RATE_LIMIT_HMAC_SECRET` | At least 32 bytes of strong random data for the grading rate limiter. |
 
-There are two supported ways to supply them. Existing values stored as **secrets** in the Cloudflare Worker dashboard are preserved and inherited. Alternatively, store any of these values as GitHub repository secrets with the same names; Actions supplies only those nonempty values to Wrangler's `--secrets-file`, applying them atomically with the Worker deployment. The temporary file is created outside the checkout and removed after the attempt. Runtime secret values are not injected into the build step or printed in logs. Leaving a GitHub runtime secret empty preserves its existing Worker value.
+For Worker deployments, existing secrets in the Worker dashboard are preserved. Alternatively, store values as same-named GitHub repository secrets. Actions supplies those values to Wrangler's `--secrets-file` for atomic deployment. The temporary file is created outside the checkout and removed after the attempt.
 
-The generated configuration declares `secrets.required`. Pinned Wrangler 4.132.0 refuses a deployment if any required secret is absent from both the existing Worker and the supplied file. It reports the missing **names**. The workflow also rejects missing Cloudflare credentials, placeholder D1 IDs, mismatched generated bindings, an unexpected Worker name, and missing CircuitJS asset routing. A missing setting produces a failed deploy job, not a successful skipped deployment.
+The generated Worker configuration declares `secrets.required`. Wrangler refuses a deployment when a required secret is absent from both the existing Worker and the supplied file. The workflow also checks Cloudflare credentials, D1 bindings, Worker name, and simulator asset routing before upload.
 
 If an existing Worker uses only `SUPABASE_ANON_KEY`, copy the same public `anon` value into a Worker secret named `SUPABASE_PUBLISHABLE_KEY`, or replace it with a publishable key. The application still accepts the legacy alias locally, but the production deployment contract requires the canonical name so the guard can verify it. No Supabase database password or service-role credential is needed.
 

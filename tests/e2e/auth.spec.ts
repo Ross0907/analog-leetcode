@@ -50,7 +50,7 @@ test("client identity headers cannot unlock a profile and cross-site sign-in is 
 test("invalid callback and password reset without a session show recovery paths", async ({ page }) => {
   await page.goto("/auth/callback?error=access_denied&return_to=https%3A%2F%2Funtrusted.example");
   await expect(page).toHaveURL(/\/login\?.*error=callback/);
-  await expect(page.getByRole("alert")).toContainText("could not be verified");
+  await expect(page.getByRole("alert").filter({ hasText: "could not be verified" })).toBeVisible();
   await page.goto("/auth/update-password");
   await expect(page.getByRole("heading", { name: "Choose a new password", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Request a new reset link", exact: true })).toBeVisible();

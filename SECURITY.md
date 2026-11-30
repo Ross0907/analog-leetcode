@@ -6,7 +6,7 @@ AnaCode is being designed for hostile input, but this development snapshot is no
 
 Do not disclose a suspected vulnerability, hidden test, personal record, or credential in a public issue.
 
-This snapshot does not yet publish a monitored security mailbox. That is a blocker for a public launch. Until one is configured, use the repository host's private vulnerability-reporting feature (for example, a private security advisory) or a private channel supplied by the deployment owner. Include:
+Use [GitHub's private vulnerability reporting form](https://github.com/Ross0907/analog-leetcode/security/advisories/new). A report should include the following details.
 
 - the affected route, commit, and deployment URL;
 - a minimal reproduction with destructive steps removed;
@@ -18,7 +18,7 @@ The deployment owner should acknowledge a valid report privately, preserve evide
 
 ## Supported versions
 
-There is no deployed or stable public release line yet. During this pre-release phase, only the current repository snapshot is intended to receive security fixes.
+The current main branch receives security fixes.
 
 ## Security boundaries
 
@@ -101,13 +101,13 @@ Application responses receive HSTS on HTTPS, `nosniff`, strict-origin referrer p
 - Twenty-one problems are practice-only and cannot produce an authoritative accepted result; fifteen of those offer locally checked worked numerical answers.
 - No formal penetration test, threat-model review by an independent party, SAST/DAST gate, SBOM/signing pipeline, or disaster-recovery exercise.
 - No published retention/deletion policy for stored email addresses and submissions.
-- No monitored vulnerability mailbox or incident-response SLA.
+- Private reports go to repository maintainers through GitHub. There is no incident-response SLA.
 - CSP retains the style-attribute and WebAssembly compatibility allowances described above.
-- `vinext@1.0.0-beta.8` remains pre-release. Cloudflare runtime semantics are pinned to compatibility date `2026-08-29`, but upgrades still require a tested canary and rollback path.
+- Cloudflare runtime semantics are pinned to compatibility date `2026-08-29`. Review changes to that date with the production bundle and browser checks.
 - Server-only test cases are not secret if an attacker can access deployed source or repository history.
 - Same-origin header checks are useful CSRF defense-in-depth but must be supplemented by the hosting platform's cookie and origin protections; non-browser clients can set headers.
 
-As of 2026-09-16, a clean installation with npm 12.0.2 reports zero known vulnerabilities across production and development dependencies. The coordinated Cloudflare toolchain upgrade includes the patched `sharp@0.35.4` dependency and removes the previous four high findings (GHSA-rgj7-g3m4-5g8c). CI checks the complete dependency graph and fails on high or critical npm audit findings. Do not expose development tooling to untrusted networks. Audit results are time-sensitive and are not proof of safety.
+CI checks the complete dependency graph and fails on high or critical npm audit findings. Audit results reflect the advisory database at the time of each run.
 
 ## Native ngspice 47 acceptance criteria
 

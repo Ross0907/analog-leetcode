@@ -127,14 +127,14 @@ test('invalid imports show an actionable error and retain the native circuit', a
   await page.goto('/lab'); const frame = await nativeEditor(page);
   const before = await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().length);
   await page.locator('input[type="file"]').setInputFiles({ name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('not a native circuit') });
-  await expect(page.getByRole('alert')).toContainText('Choose a CircuitJS circuit');
+  await expect(page.getByRole('alert').filter({ hasText: 'Choose a CircuitJS circuit' })).toBeVisible();
   expect(await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().length)).toBe(before);
   await showProbeSettings(page);
   const probeNames = page.getByRole('textbox', { name: /^Probe \d+ name$/ });
   await expect(probeNames).toHaveCount(2);
   const probesBefore = await probeNames.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
   await page.locator('input[type="file"]').setInputFiles({ name: 'broken.xml', mimeType: 'application/xml', buffer: Buffer.from('<cir><broken') });
-  await expect(page.getByRole('alert')).toContainText('well-formed CircuitJS XML');
+  await expect(page.getByRole('alert').filter({ hasText: 'well-formed CircuitJS XML' })).toBeVisible();
   expect(await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().length)).toBe(before);
   expect(await probeNames.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(probesBefore);
 });

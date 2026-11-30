@@ -72,7 +72,7 @@ test('component value text edits inline, validates, and updates the actual nativ
   const value = await point(page, 240, 60); await page.mouse.dblclick(value.x, value.y);
   const input = page.getByRole('textbox', { name: 'Resistance (ohms)', exact: true });
   await expect(input).toBeVisible(); await input.fill('0'); await input.press('Enter');
-  await expect(page.getByRole('alert')).toContainText('greater than zero');
+  await expect(page.getByRole('alert').filter({ hasText: 'greater than zero' })).toBeVisible();
   await input.fill('2k'); await input.press('Enter'); await expect(input).toBeHidden();
   await expect.poll(() => output(page)).toBeCloseTo(10 / 3, 5);
   await page.keyboard.press('Control+z'); await expect.poll(() => output(page)).toBeCloseTo(5, 6);
