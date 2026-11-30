@@ -32,7 +32,7 @@ test('capture stays beside the schematic and probe artwork stays compact through
   await expect(page.getByRole('button', { name: 'Capture all probes', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Circuit probes', exact: true }).click();
   const editor = page.frameLocator('iframe[title="CircuitJS schematic editor"]');
-  const frame = page.frames().find(frame => frame.url().includes('/circuitjs/circuitjs.html'))!;
+  const frame = (await (await page.locator('iframe[title="CircuitJS schematic editor"]').elementHandle()).contentFrame())!;
   const overlay = page.getByRole('button', { name: /^Move probe 1 / });
   const scale = () => overlay.getAttribute('transform').then(value => Number(value?.match(/scale\(([^)]+)\)/)?.[1]));
   await expect.poll(scale).toBeGreaterThan(0);

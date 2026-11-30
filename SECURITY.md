@@ -40,6 +40,8 @@ The current server grader uses exact fixed-topology checks followed by versioned
 
 The pinned CircuitJS1 runtime is served from `/circuitjs/`, with source, build patch and license available alongside it. Its GWT loader requires inline/eval scripting; that permission is restricted to the native runtime path. Application and authentication HTML retain nonce-based scripting policy. Same-origin framing permits the native JavaScript measurement API. The iframe runs trusted vendored code and has no direct access to HttpOnly Supabase session cookies; imported files are still treated as untrusted input to the upstream parser. Byte limits, explicit parse checks, a pinned asset hash manifest and source review reduce this exposure. This is not an origin-isolated sandbox, and changes to native code require security review.
 
+The embedded CircuitJS and VCDrom documents use Worker routes under `/embedded/` so their frame and content security headers apply on hosts that serve static resources directly.
+
 ### Grading API
 
 `POST /api/grade` currently enforces:

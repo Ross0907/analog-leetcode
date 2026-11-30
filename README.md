@@ -1,6 +1,6 @@
 # AnaCode
 
-[Open the application](https://anacode.ross0907.workers.dev) · [Project showcase](https://ross0907.github.io/analog-leetcode/)
+[Open AnaCode](https://anacode.agilelodge2.chatgpt.site) · [Project showcase](https://ross0907.github.io/analog-leetcode/)
 
 AnaCode is a browser circuit workbench and electronics practice library. Draw circuits, probe their nodes, compare waveforms, and write Verilog or SystemVerilog in the HDL workspace.
 
@@ -70,7 +70,7 @@ Browser tests start an isolated local server, initialize its own D1 database wit
 
 ## Hosting
 
-The complete application runs on Cloudflare Pages Functions or Workers. Pages provides a `pages.dev` address and can serve a custom hostname. GitHub Pages publishes the project showcase. See [deployment setup and release checks](docs/deployment.md) for configuration and database initialization.
+The public practice release runs on ChatGPT Sites. The application also builds for Cloudflare Pages Functions or Workers. Pages provides a `pages.dev` address and can serve a custom hostname. GitHub Pages publishes the project showcase. See [deployment setup and release checks](docs/deployment.md) for configuration and database initialization.
 
 D1 uses the `DB` binding. Supply `D1_DATABASE_ID` and `D1_DATABASE_NAME` at build time. Initialize a **new** database using the SQL migrations in `drizzle/`; existing databases retain their schema and data. Configure runtime secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `RATE_LIMIT_HMAC_SECRET` (at least 32 bytes). Supabase redirect URLs and email setup are documented in [docs/supabase.md](docs/supabase.md).
 

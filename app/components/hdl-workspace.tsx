@@ -185,7 +185,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
           </div>}
           <div className={`${styles.outputs} ${layout==='split'?styles.split:layout==='stacked'?styles.stacked:''}`} hidden={panel==='tests'||panel==='schematic'}>
             <div className={styles.pane} hidden={!showConsole}><pre className={`${styles.console} ${error?styles.error:''}`} aria-label="Simulator console">{error||result?.log||'Run your design to see compiler diagnostics and testbench output.'}</pre></div>
-            <div className={styles.pane} hidden={!showWaves}>{result?.vcd?<iframe ref={frameRef} title="VCDrom logic waveform viewer" className={styles.waveform} src="/hdl/viewer/index.html" onLoad={()=>setWaveReady(true)}/>:<div className={styles.empty}><Waves size={30}/><span>Run a testbench with $dumpfile(&quot;dump.vcd&quot;) and $dumpvars to inspect its signals.</span></div>}</div>
+            <div className={styles.pane} hidden={!showWaves}>{result?.vcd?<iframe ref={frameRef} title="VCDrom logic waveform viewer" className={styles.waveform} src="/embedded/hdl/viewer/index.html" onLoad={()=>setWaveReady(true)}/>:<div className={styles.empty}><Waves size={30}/><span>Run a testbench with $dumpfile(&quot;dump.vcd&quot;) and $dumpvars to inspect its signals.</span></div>}</div>
           </div>
         </section>
       </div>

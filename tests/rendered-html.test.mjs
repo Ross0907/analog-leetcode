@@ -56,11 +56,11 @@ test("renders a real challenge workspace", async () => {
   assert.match(html, /SPICE/);
   assert.match(html, /Automated checks available/);
   assert.match(html, /CircuitJS schematic editor/);
-  assert.match(html, /\/circuitjs\/circuitjs\.html/);
+  assert.match(html, /\/embedded\/circuitjs\/circuitjs\.html/);
 });
 
 test("only the native editor runtime receives the GWT scripting policy", async () => {
-  const response = await app.fetch("https://anacode.example/circuitjs/circuitjs.html");
+  const response = await app.fetch("https://anacode.example/embedded/circuitjs/circuitjs.html?running=false");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
   const csp = response.headers.get("content-security-policy");
@@ -74,7 +74,7 @@ test("HDL routes retain app security while local tools receive a bounded same-or
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.match(await page.text(), /HDL workbench/);
-  for (const path of ["/hdl/viewer/index.html", "/hdl/runner.worker.js"]) {
+  for (const path of ["/embedded/hdl/viewer/index.html", "/hdl/runner.worker.js"]) {
     const response = await app.fetch(`https://anacode.example${path}`);
     assert.equal(response.status, 200);
     const csp = response.headers.get("content-security-policy");

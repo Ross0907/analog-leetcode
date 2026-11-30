@@ -19,6 +19,29 @@ interface ExecutionContext {
   passThroughOnException(): void;
 }
 
+const embedPrefix = "/embedded";
+const circuitPolicy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; frame-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'";
+const hdlPolicy = "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self'; form-action 'none'";
+
+async function serveRuntimeAsset(request: Request, assets: Fetcher, url: URL, embedded: boolean, policy: string, referrerPolicy: string) {
+  const response = await assets.fetch(embedded ? new Request(url, request) : request);
+  const headers = new Headers(response.headers);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "SAMEORIGIN");
+  headers.set("Referrer-Policy", referrerPolicy);
+  headers.set("Content-Security-Policy", policy);
+  // Static asset hosts can canonicalize index.html before serving its body.
+  // Keep the redirect on the Worker route so it retains the frame headers.
+  const location = headers.get("Location");
+  if (embedded && location && response.status >= 300 && response.status < 400) {
+    const redirected = new URL(location, url);
+    if (redirected.origin === url.origin) {
+      headers.set("Location", `${embedPrefix}${redirected.pathname}${redirected.search}${redirected.hash}`);
+    }
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 // Image security config. SVG sources with .svg extension auto-skip the
 // optimization endpoint on the client side (served directly, no proxy).
 // To route SVGs through the optimizer (with security headers), set
@@ -28,29 +51,20 @@ interface ExecutionContext {
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const embedded = url.pathname.startsWith(`${embedPrefix}/`);
+    const assetUrl = new URL(url);
+    if (embedded) assetUrl.pathname = url.pathname.slice(embedPrefix.length);
+    const pathname = assetUrl.pathname;
 
-    if (/^\/hdl\/(?:icarus|viewer|sources)\//.test(url.pathname) || ["/hdl/runner.worker.js", "/hdl/run-engine.js", "/hdl/NOTICE.txt", "/hdl/artifact-manifest.json"].includes(url.pathname)) {
-      const response = await env.ASSETS.fetch(request);
-      const headers = new Headers(response.headers);
-      headers.set("X-Content-Type-Options", "nosniff");
-      headers.set("X-Frame-Options", "SAMEORIGIN");
-      headers.set("Referrer-Policy", "no-referrer");
-      // VCDrom mounts its own styles. The main app and login retain nonce CSP.
-      // No HDL source is sent to another origin; the runtime only loads local WASM.
-      headers.set("Content-Security-Policy", "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self'; form-action 'none'");
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    if (/^\/hdl\/(?:icarus|viewer|sources)\//.test(pathname) || ["/hdl/runner.worker.js", "/hdl/run-engine.js", "/hdl/NOTICE.txt", "/hdl/artifact-manifest.json"].includes(pathname)) {
+      // VCDrom needs inline styles and loads only same-origin runtime assets.
+      return serveRuntimeAsset(request, env.ASSETS, assetUrl, embedded, hdlPolicy, "no-referrer");
     }
 
-    if (url.pathname.startsWith("/circuitjs/")) {
-      const response = await env.ASSETS.fetch(request);
-      const headers = new Headers(response.headers);
-      headers.set("X-Content-Type-Options", "nosniff");
-      headers.set("X-Frame-Options", "SAMEORIGIN");
-      headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (pathname.startsWith("/circuitjs/")) {
       // GWT's compiled loader creates inline scripts and uses eval. Keep those
       // permissions on the vendored editor alone, outside application/auth pages.
-      headers.set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; frame-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'");
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      return serveRuntimeAsset(request, env.ASSETS, assetUrl, embedded, circuitPolicy, "strict-origin-when-cross-origin");
     }
 
     if (url.pathname === "/_vinext/image") {
