@@ -28,7 +28,9 @@ Exercises fill the window beneath a compact navigation bar. **Workspace layout**
 
 Ctrl/Command+Enter runs; adding Shift submits a challenge. These shortcuts work with focus inside CodeMirror or the waveform viewer. **Shortcuts** in the viewer opens the active viewer controls' keyboard/mouse reference in an opaque, bounded dialog; Close or Escape dismisses it. Editing source or changing the language invalidates earlier results and cancels a running worker.
 
-VCD exports can be opened in other viewers. Project export includes both edited source files, a Windows launcher, and Makefile targets for Icarus simulation, Yosys synthesis and GTKWave. Yosys is a local OSS CAD Suite integration in this release, not an in-browser synthesis claim.
+The **Schematic** tab elaborates the selected top module with Yosys 0.71 in a browser worker. It displays the RTL netlist and hierarchy before device mapping. The worker uses the pinned YoWASP npm release `0.71.1284`. The [asset manifest](../public/hdl/yosys/provenance.json) records its registry integrity and source revisions. To reproduce the vendored files, install the locked dependencies, run `node scripts/package-yosys.mjs`, then review and run `node scripts/audit-hdl.mjs --record`.
+
+VCD exports can be opened in other viewers. Project export includes both edited source files, a Windows launcher, and Makefile targets for Icarus simulation, Yosys synthesis and GTKWave in OSS CAD Suite.
 
 ## Validation
 

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import test from "node:test";
-import { pruneMirroredBrowserWorkers } from "../build/sites-vite-plugin.ts";
+import { pruneMirroredBrowserWorkers } from "../build/worker-output.ts";
 import { preparePagesBuild } from "../scripts/prepare-pages.mjs";
 import { requiredWorkerSecrets } from "../scripts/prepare-deployment.mjs";
 

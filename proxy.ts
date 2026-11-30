@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createRequestSupabase } from "./lib/supabase/request.server";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   // Auth writes/callbacks own their cookie lifecycle. Do not rotate a token in
-  // middleware and then independently rotate its old value in the route.
+  // the proxy and then independently rotate its old value in the route.
   const pathname = new URL(request.url).pathname;
   if (pathname.startsWith("/_next/") || pathname.startsWith("/_vinext/") || pathname.startsWith("/assets/") || pathname.startsWith("/circuitjs/") || /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|wasm|map|woff2?)$/i.test(pathname)) return NextResponse.next();
   if (pathname.startsWith("/auth/") && pathname !== "/auth/update-password") return NextResponse.next();

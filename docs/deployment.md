@@ -2,10 +2,6 @@
 
 Pull requests validate both Cloudflare build formats. On a push to `main`, setting `CLOUDFLARE_PAGES_PROJECT` selects Pages. Setting `DEPLOY_TO_WORKER=true` with no Pages project selects the existing Worker **anacode**. To deploy manually, run **CI and Deploy** on `main`, enable **deploy**, and select **pages** or **worker**. GitHub Pages publishes the static project showcase through its own workflow.
 
-## Public practice release
-
-The current public release uses [AnaCode on ChatGPT Sites](https://anacode.agilelodge2.chatgpt.site). Sites provisions its own D1 database and applies the checked-in migrations. This release allows guest practice while the owning Supabase project is being connected. To enable accounts, add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` to the site's runtime settings and complete the Supabase email and redirect setup for its public HTTPS origin.
-
 ## Cloudflare Pages
 
 1. Create a [Direct Upload Pages project](https://developers.cloudflare.com/pages/get-started/direct-upload/) with production branch `main`, in the Cloudflare account that owns the D1 database. Set the GitHub Actions variable `CLOUDFLARE_PAGES_PROJECT` to that project name.

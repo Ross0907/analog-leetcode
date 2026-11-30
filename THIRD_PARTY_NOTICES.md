@@ -12,7 +12,7 @@ The primary schematic editor and live solver are the self-hosted [CircuitJS1](ht
 |---|---:|---|---|
 | `@xyflow/react` | 12.11.6 | MIT | [xyflow/xyflow](https://github.com/xyflow/xyflow) |
 | `@tisoap/react-flow-smart-edge` | 5.0.0 | MIT | [Tisoap/react-flow-smart-edge](https://github.com/Tisoap/react-flow-smart-edge) |
-| `@spice-ts/core` | 0.3.0 | MIT | [mfiumara/spice-ts](https://github.com/mfiumara/spice-ts) |
+| `@spice-ts/core` | 0.4.0 | MIT | [mfiumara/spice-ts](https://github.com/mfiumara/spice-ts) |
 | `eecircuit-engine` | 1.8.0+anacode.1 | MIT wrapper; ngspice BSD/LGPL and Berkeley BSIM conditions apply to embedded components | [eelab-dev/EEcircuit-engine](https://github.com/eelab-dev/EEcircuit-engine) |
 | `react` / `react-dom` | 19.3.0 | MIT | [facebook/react](https://github.com/facebook/react) |
 | `drizzle-orm` | 0.45.2 | Apache-2.0 | [drizzle-team/drizzle-orm](https://github.com/drizzle-team/drizzle-orm) |
@@ -81,7 +81,7 @@ The LM741 runtime variant expands two affine `POLY(1)` statements into algebraic
 
 Icarus Verilog 14.0 (devel) is built from official source revision `c7530dbcc186de2f21eacde14fd28061b885924c` with the distributed AnaCode static-link patch, under GPL-2.0-or-later. Complete corresponding source, pinned build inputs, scripts and license notices accompany the engine at [public/hdl/icarus/](public/hdl/icarus/). The runner adapter retains GPL-2.0-or-later. VeriSim is acknowledged as an architectural reference; its prebuilt WASM is not the deployed artifact.
 
-VCDrom 1.6.0 (WaveDrom contributors, MIT) supplies the unmodified VCD parser and waveform renderer. The AnaCode input wrapper is separate; the upstream analytics page is not distributed. Iosevka Drom retains SIL OFL 1.1. CodeMirror 6 (Marijn Haverbeke and contributors, MIT) supplies the HDL editor. [Deployed HDL notices](public/hdl/NOTICE.txt) link complete license texts, source materials and artifact inventory. EDA Playground and HDLBits are workflow references; the six AnaCode coding exercises are original. Yosys and GTKWave are supported through exported OSS CAD Suite projects, not bundled as browser engines.
+VCDrom 1.6.0 (WaveDrom contributors, MIT) supplies the unmodified VCD parser and waveform renderer. The AnaCode input wrapper is separate; the upstream analytics page is not distributed. Iosevka Drom retains SIL OFL 1.1. CodeMirror 6 (Marijn Haverbeke and contributors, MIT) supplies the HDL editor. [Deployed HDL notices](public/hdl/NOTICE.txt) link complete license texts, source materials and artifact inventory. EDA Playground and HDLBits are workflow references; the six AnaCode coding exercises are original. Yosys 0.71 (ISC) powers browser RTL elaboration through [YoWASP 0.71.1284](public/hdl/yosys/provenance.json). Project exports support native Yosys and GTKWave in OSS CAD Suite.
 
 ## AnaCode project code
 

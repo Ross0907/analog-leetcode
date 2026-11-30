@@ -41,8 +41,7 @@
       <h1>AnaCode</h1>
       <p class="lead">A schematic-first learning platform for building, simulating, measuring, and verifying analog circuits.</p>
       <div class="buttons">
-        <a class="btn primary" href="https://anacode.agilelodge2.chatgpt.site">Open AnaCode</a>
-        <a class="btn" href="https://github.com/Ross0907/analog-leetcode">Source on GitHub</a>
+        <a class="btn primary" href="https://github.com/Ross0907/analog-leetcode">Source on GitHub</a>
       </div>
     </header>
 
@@ -56,7 +55,7 @@
         <article class="card"><h3>Instrumentation</h3><p>Oscilloscope, curve-tracer, and Bode magnitude/phase views with multiple channels, cursors, triggering, and measurements.</p></article>
         <article class="card"><h3>Structured circuit model</h3><p>Versioned validated circuit documents are normalized into an electrical IR before SPICE generation or grading.</p></article>
         <article class="card"><h3>Server-side grading</h3><p>Selected challenges revalidate topology and stimulus on the server instead of trusting browser-generated answers.</p></article>
-        <article class="card"><h3>Cloudflare runtime</h3><p>The complete application runs on Cloudflare Workers with D1 persistence and a rate-limited grading API.</p></article>
+        <article class="card"><h3>Cloudflare runtime</h3><p>Cloudflare Pages Functions run the grading API and use D1 to save account progress.</p></article>
       </div>
     </section>
 
@@ -69,7 +68,7 @@ validated CircuitDocument → grading API → topology/stimulus verification →
 
     <section>
       <h2>Deployments</h2>
-      <p class="note">Use <a href="https://anacode.agilelodge2.chatgpt.site">the public AnaCode app</a> to simulate circuits, inspect waveforms, and practice Verilog or SystemVerilog.</p>
+      <p class="note">See the <a href="https://github.com/Ross0907/analog-leetcode/blob/main/docs/deployment.md">deployment guide</a> to host the workbench with Cloudflare Pages.</p>
     </section>
 
     <section>

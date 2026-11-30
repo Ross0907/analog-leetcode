@@ -1,4 +1,4 @@
-import { access, cp, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { access, readFile, readdir, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
 
@@ -33,12 +33,12 @@ export async function pruneMirroredBrowserWorkers(root: string) {
   }
 }
 
-// Packages Sites metadata and migrations after Vite finishes compiling.
-export function sites(): Plugin {
+
+export function workerOutput(): Plugin {
   let root = process.cwd();
 
   return {
-    name: "sites",
+    name: "worker-output",
     apply: "build",
     configResolved(config) {
       root = config.root;
@@ -51,23 +51,6 @@ export function sites(): Plugin {
       async handler() {
         await pruneMirroredBrowserWorkers(root);
       },
-    },
-    async closeBundle() {
-      const outputDirectory = resolve(root, "dist", ".openai");
-      const hostingConfig = resolve(root, ".openai", "hosting.json");
-      const drizzleSource = resolve(root, "drizzle");
-
-      await rm(outputDirectory, { recursive: true, force: true });
-      await mkdir(outputDirectory, { recursive: true });
-
-      if (await exists(hostingConfig)) {
-        await cp(hostingConfig, resolve(outputDirectory, "hosting.json"));
-      }
-      if (await exists(drizzleSource)) {
-        await cp(drizzleSource, resolve(outputDirectory, "drizzle"), {
-          recursive: true,
-        });
-      }
     },
   };
 }

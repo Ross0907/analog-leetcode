@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import test, { after, before } from "node:test";
 import { createTestHarness } from "wrangler";
 import { createCircuitPreset } from "../lib/circuit-presets.ts";
@@ -90,6 +92,81 @@ test("auth callbacks preserve no-referrer through the Worker response wrapper", 
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   assert.match(response.headers.get("cache-control"), /no-store/);
+});
+
+test("the auth proxy refreshes an expired session for the current page and browser", async (t) => {
+  const user = {
+    id: "b375cc7e-5d44-460d-8a57-3e047f5682c7",
+    email: "proxy-test@example.com",
+    aud: "authenticated",
+    role: "authenticated",
+    created_at: "2026-01-01T00:00:00Z",
+  };
+  function session(expiresIn) {
+    const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
+    const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const token = [
+      encode({ alg: "HS256", typ: "JWT" }),
+      encode({ sub: user.id, aud: user.aud, role: user.role, exp: expiresAt }),
+      "test-signature",
+    ].join(".");
+    return { access_token: token, refresh_token: "test-refresh-token", token_type: "bearer", expires_in: expiresIn, expires_at: expiresAt, user };
+  }
+  const expired = session(-60);
+  const refreshed = session(3600);
+  let refreshCount = 0;
+  const auth = createServer((request, response) => {
+    const url = new URL(request.url, "http://127.0.0.1");
+    const grant = url.searchParams.get("grant_type");
+    response.setHeader("content-type", "application/json");
+    if (url.pathname === "/auth/v1/token" && grant === "password") response.end(JSON.stringify(expired));
+    else if (url.pathname === "/auth/v1/token" && grant === "refresh_token") {
+      refreshCount += 1;
+      response.end(JSON.stringify(refreshed));
+    } else if (url.pathname === "/auth/v1/user" && request.headers.authorization === `Bearer ${refreshed.access_token}`) {
+      response.end(JSON.stringify(user));
+    } else {
+      response.writeHead(401).end(JSON.stringify({ code: "bad_jwt" }));
+    }
+  });
+  auth.listen(0, "127.0.0.1");
+  t.after(() => new Promise((resolve, reject) => auth.close((error) => error ? reject(error) : resolve())));
+  await once(auth, "listening");
+  const accountApp = createTestHarness({
+    workers: [{ configPath, secrets: {
+      SUPABASE_URL: `http://127.0.0.1:${auth.address().port}`,
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
+      RATE_LIMIT_HMAC_SECRET: "",
+    } }],
+  });
+  t.after(() => accountApp.close());
+  await accountApp.listen();
+  await accountApp.getWorker().applyD1Migrations("DB");
+
+  const signedIn = await accountApp.fetch("https://anacode.example/auth/actions/signin", {
+    method: "POST",
+    headers: { origin: "https://anacode.example", "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ email: user.email, password: "test account password" }),
+    redirect: "manual",
+  });
+  assert.equal(signedIn.headers.get("location"), "https://anacode.example/profile");
+  const expiredCookie = signedIn.headers.getSetCookie().map((cookie) => cookie.split(";", 1)[0]).join("; ");
+  assert.ok(expiredCookie);
+  assert.equal(refreshCount, 0);
+
+  const profile = await accountApp.fetch("https://anacode.example/profile", {
+    headers: { cookie: expiredCookie },
+    redirect: "manual",
+  });
+  assert.equal(profile.status, 200);
+  assert.match(await profile.text(), /proxy-test@example\.com/);
+  assert.equal(refreshCount, 1);
+  assert.match(profile.headers.get("cache-control"), /private.*no-store/);
+  const refreshedCookies = profile.headers.getSetCookie();
+  assert.equal(refreshedCookies.length, 1);
+  assert.notEqual(refreshedCookies[0].split(";", 1)[0], expiredCookie);
+  // Wrangler dispatches over local HTTP. The HTTPS unit fixture covers Secure.
+  assert.match(refreshedCookies[0], /; HttpOnly; SameSite=Lax/i);
 });
 
 test("grades a constrained anonymous practice submission", async () => {

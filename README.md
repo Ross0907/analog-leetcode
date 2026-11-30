@@ -1,6 +1,6 @@
 # AnaCode
 
-[Open AnaCode](https://anacode.agilelodge2.chatgpt.site) · [Project showcase](https://ross0907.github.io/analog-leetcode/)
+[Project showcase](https://ross0907.github.io/analog-leetcode/)
 
 AnaCode is a browser circuit workbench and electronics practice library. Draw circuits, probe their nodes, compare waveforms, and write Verilog or SystemVerilog in the HDL workspace.
 
@@ -43,7 +43,7 @@ Drafts stay in the browser. Run uses the editable testbench; Check solution uses
 
 ## Development and checks
 
-Requires Node 24.15.0 or newer in the Node 24 release line and npm 12.0.2. CI uses Node 24 and the pinned npm version. Node 22.22.2 or newer in the Node 22 release line and Node 26+ are also accepted by the package engine constraint.
+Requires Node 24.15.0 or newer in the Node 24 release line and npm 12.2.3. CI uses Node 24 and the npm version pinned in `package.json`. Node 22.22.2 or newer in the Node 22 release line and Node 26+ are also supported.
 
 ```sh
 npm ci
@@ -70,7 +70,7 @@ Browser tests start an isolated local server, initialize its own D1 database wit
 
 ## Hosting
 
-The public practice release runs on ChatGPT Sites. The application also builds for Cloudflare Pages Functions or Workers. Pages provides a `pages.dev` address and can serve a custom hostname. GitHub Pages publishes the project showcase. See [deployment setup and release checks](docs/deployment.md) for configuration and database initialization.
+Deploy the full app on Cloudflare Pages Functions. Pages provides a free `pages.dev` address and supports a custom hostname. GitHub Pages publishes the project showcase. See [deployment setup and release checks](docs/deployment.md) for configuration and database initialization.
 
 D1 uses the `DB` binding. Supply `D1_DATABASE_ID` and `D1_DATABASE_NAME` at build time. Initialize a **new** database using the SQL migrations in `drizzle/`; existing databases retain their schema and data. Configure runtime secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `RATE_LIMIT_HMAC_SECRET` (at least 32 bytes). Supabase redirect URLs and email setup are documented in [docs/supabase.md](docs/supabase.md).
 

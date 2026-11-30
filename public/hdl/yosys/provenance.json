@@ -1,44 +1,53 @@
 {
   "package": "@yowasp/yosys",
-  "version": "0.70.1258",
+  "version": "0.71.1284",
   "license": "ISC",
-  "repository": "git+https://github.com/YoWASP/yosys.git",
+  "archiveIntegrity": "sha512-sEqbe2F1XgBk/pkykD8YBAF1/3BvyT6DgeJjzZEubo+piXAkFq/ih9WmXuplrpXtTQ6iHkQg6BbBxBgZYFfHWg==",
+  "distributionSource": {
+    "repository": "https://codeberg.org/YoWASP/yosys",
+    "revision": "510cadfaa408f27dfc728a278092534b69df9158"
+  },
+  "upstream": {
+    "repository": "https://github.com/YosysHQ/yosys",
+    "version": "0.71",
+    "revision": "b4c586fd37d0ec61bb38fc1a85fd6a2fde48fcd1"
+  },
   "files": [
     {
       "path": "bundle.js",
-      "bytes": 479434,
-      "sha256": "d8876e45078dbeac02f5d69bc3546fecd0ad29f9ab3faa6c8bc12f16e02787e8",
-      "sourceSha256": "d8876e45078dbeac02f5d69bc3546fecd0ad29f9ab3faa6c8bc12f16e02787e8"
+      "bytes": 591988,
+      "sha256": "84d3d9df6e90ac58a7a8a2c685d5b399c3be217362347d8d7562784bce2c754a",
+      "sourceSha256": "84d3d9df6e90ac58a7a8a2c685d5b399c3be217362347d8d7562784bce2c754a"
     },
     {
       "path": "yosys-resources.0.tar",
-      "bytes": 10567680,
-      "sha256": "99173527c83b864f4c7918084b282294d360b4a543bea2c0f59224693360deb5",
-      "sourceSha256": "99173527c83b864f4c7918084b282294d360b4a543bea2c0f59224693360deb5"
+      "bytes": 10598400,
+      "sha256": "6df9de28d08573b508857f4b93ec12281c0b1b69e3835b0f606a8e6a4d78fc7a",
+      "sourceSha256": "6df9de28d08573b508857f4b93ec12281c0b1b69e3835b0f606a8e6a4d78fc7a"
     },
     {
       "path": "yosys.core.wasm.gz",
-      "bytes": 15556966,
-      "sha256": "b536cc059962cd4e3508c0d3906da270d5e8671dbeba920aa208963fbbfa193d",
-      "sourceSha256": "a35c25e046acdccbbebe315d93fff65fd64747141a540ecc7e602549d154eb4f"
+      "bytes": 17214671,
+      "sha256": "ce664bc3998711ce06ede2ac1e801471657f7ca5be30c02a0c44dbd6bdbe1031",
+      "sourceSha256": "861c8e43c8732a30a0dcfa356ebdc9a7fff90e82b01fc937995597dd372da95f"
     },
     {
       "path": "yosys.core2.wasm",
-      "bytes": 34681,
-      "sha256": "ace1cb4255004a19b981504ed09b89a3434ac6793b2eb63c1b9b94f832787663",
-      "sourceSha256": "ace1cb4255004a19b981504ed09b89a3434ac6793b2eb63c1b9b94f832787663"
+      "bytes": 30318,
+      "sha256": "bda3e10da5e7597e3375ba9d20cb6a46c2b5b86e88db8ffb14ebe1a0adaef194",
+      "sourceSha256": "bda3e10da5e7597e3375ba9d20cb6a46c2b5b86e88db8ffb14ebe1a0adaef194"
     },
     {
       "path": "yosys.core3.wasm",
-      "bytes": 1382,
-      "sha256": "7a150b14646a4399c6808550bc6d002159b866a5bdeec53d1fb862037513c497",
-      "sourceSha256": "7a150b14646a4399c6808550bc6d002159b866a5bdeec53d1fb862037513c497"
+      "bytes": 1409,
+      "sha256": "51cca9809794efc1116b347e3f3cbb498f1645c54ec7518d5c7598363c44d2f2",
+      "sourceSha256": "51cca9809794efc1116b347e3f3cbb498f1645c54ec7518d5c7598363c44d2f2"
     },
     {
       "path": "yosys.core4.wasm",
-      "bytes": 630,
-      "sha256": "619c1d191cf4aa9a55e6650f35f6c3e6d976a2268cf702fa697370c4ad317990",
-      "sourceSha256": "619c1d191cf4aa9a55e6650f35f6c3e6d976a2268cf702fa697370c4ad317990"
+      "bytes": 999,
+      "sha256": "ae238bafb188cc90e48e0ae289335715301432f344cc6eded5f2496e68a4e99b",
+      "sourceSha256": "ae238bafb188cc90e48e0ae289335715301432f344cc6eded5f2496e68a4e99b"
     }
   ]
 }

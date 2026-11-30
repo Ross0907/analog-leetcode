@@ -3,13 +3,13 @@
   "engines": [
     "Icarus Verilog",
     "VCDrom 1.6.0",
-    "Yosys 0.70"
+    "Yosys 0.71"
   ],
   "files": [
     {
       "path": "NOTICE.txt",
-      "bytes": 3394,
-      "sha256": "4927a6733602a97eff1129281f53b093e010ba5fe81e2f0cf2d487b45d7f27a3"
+      "bytes": 3338,
+      "sha256": "3a2d11cc6ff55bc033d75e0dc43745d67cbbefbb4405626f712a2a09633dc955"
     },
     {
       "path": "elaborate.worker.js",
@@ -232,39 +232,44 @@
       "sha256": "e8d9ac87f62b34b92877faa23b766bcef30b8aa01a54695c98fdb6b7f215ae2d"
     },
     {
+      "path": "yosys/YOWASP-LICENSE.txt",
+      "bytes": 778,
+      "sha256": "ccf57d8df3ccfb5d8aac522838c128e9b70c96e1b0b20df9bb81b87d42161108"
+    },
+    {
       "path": "yosys/bundle.js",
-      "bytes": 479434,
-      "sha256": "d8876e45078dbeac02f5d69bc3546fecd0ad29f9ab3faa6c8bc12f16e02787e8"
+      "bytes": 591988,
+      "sha256": "84d3d9df6e90ac58a7a8a2c685d5b399c3be217362347d8d7562784bce2c754a"
     },
     {
       "path": "yosys/provenance.json",
-      "bytes": 1611,
-      "sha256": "caa8a4e1eda8f68c3d2f042985934ada5652fa8df1a97a8ed2895bb249e3664e"
+      "bytes": 1975,
+      "sha256": "a49ab1e7601ddb3971466fc42abb54442ae800d0966356d649cf9539b11b116c"
     },
     {
       "path": "yosys/yosys-resources.0.tar",
-      "bytes": 10567680,
-      "sha256": "99173527c83b864f4c7918084b282294d360b4a543bea2c0f59224693360deb5"
+      "bytes": 10598400,
+      "sha256": "6df9de28d08573b508857f4b93ec12281c0b1b69e3835b0f606a8e6a4d78fc7a"
     },
     {
       "path": "yosys/yosys.core.wasm.gz",
-      "bytes": 15556966,
-      "sha256": "b536cc059962cd4e3508c0d3906da270d5e8671dbeba920aa208963fbbfa193d"
+      "bytes": 17214671,
+      "sha256": "ce664bc3998711ce06ede2ac1e801471657f7ca5be30c02a0c44dbd6bdbe1031"
     },
     {
       "path": "yosys/yosys.core2.wasm",
-      "bytes": 34681,
-      "sha256": "ace1cb4255004a19b981504ed09b89a3434ac6793b2eb63c1b9b94f832787663"
+      "bytes": 30318,
+      "sha256": "bda3e10da5e7597e3375ba9d20cb6a46c2b5b86e88db8ffb14ebe1a0adaef194"
     },
     {
       "path": "yosys/yosys.core3.wasm",
-      "bytes": 1382,
-      "sha256": "7a150b14646a4399c6808550bc6d002159b866a5bdeec53d1fb862037513c497"
+      "bytes": 1409,
+      "sha256": "51cca9809794efc1116b347e3f3cbb498f1645c54ec7518d5c7598363c44d2f2"
     },
     {
       "path": "yosys/yosys.core4.wasm",
-      "bytes": 630,
-      "sha256": "619c1d191cf4aa9a55e6650f35f6c3e6d976a2268cf702fa697370c4ad317990"
+      "bytes": 999,
+      "sha256": "ae238bafb188cc90e48e0ae289335715301432f344cc6eded5f2496e68a4e99b"
     }
   ]
 }
