@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CircuitBoard, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowRight, CircuitBoard, LockKeyhole } from "lucide-react";
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
 import { getUser } from "../auth";
 import { getSupabaseConfig } from "../../lib/supabase/config.server";
 import { authMessage, safeReturnPath, signInPath, type AuthMode } from "../../lib/auth-policy";
 import { AuthForm } from "./auth-form";
+import { GoogleSignIn } from "./google-sign-in";
 import styles from "./auth.module.css";
 
 export const dynamic = "force-dynamic";
@@ -25,29 +26,29 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return <>
     <SiteHeader />
     <main className={styles.page}>
-      <section className={styles.introduction}>
-        <span className={styles.eyebrow}><CircuitBoard size={19} /> Your analog workspace</span>
-        <h1>Build intuition.<br />Keep your progress.</h1>
-        <p>Save your verified circuit solutions and pick up where you left off.</p>
-        <div className={styles.benefit}><ShieldCheck size={21} /><div><strong>A record of what you have learned</strong><span>Your attempts, scores, and solved challenges in one place.</span></div></div>
-        <Link href="/problems" className={styles.practice}>Continue practicing without an account <Arrow /></Link>
-      </section>
       <section className={styles.card} aria-labelledby="auth-heading">
-        <div className={styles.icon}><LockKeyhole size={24} /></div>
-        <h2 id="auth-heading">{mode === "signup" ? "Create your account" : mode === "reset" ? "Reset your password" : "Welcome back"}</h2>
-        <p className={styles.description}>{mode === "signup" ? "Start building your circuit design track record." : mode === "reset" ? "We will email you a link to choose a new password." : "Sign in to your AnaCode account."}</p>
-        {!config && <div className={styles.notice} role="status"><strong>Sign-in is not available yet.</strong><p>This site needs its Supabase project connected before accounts can be used. You can still explore every challenge and use the circuit lab.</p></div>}
+        <div className={styles.icon}><LockKeyhole size={22} aria-hidden="true" /></div>
+        <h1 id="auth-heading">{mode === "signup" ? "Create your account" : mode === "reset" ? "Reset your password" : "Welcome back"}</h1>
+        <p className={styles.description}>{mode === "signup" ? "Create an AnaCode account to save your progress." : mode === "reset" ? "Enter your email for a link to choose a new password." : "Sign in to your AnaCode account."}</p>
+        {!config && <div className={styles.notice} role="status"><strong>Sign-in is not available yet.</strong><p>You can still solve challenges and use the circuit lab.</p></div>}
         {error && <p className={styles.error} role="alert">{error}</p>}
         {message && <p className={styles.success} role="status">{message}</p>}
+        {mode !== "reset" && <>
+          <GoogleSignIn returnTo={returnTo} disabled={!config} />
+          <p className={styles.divider}>or use email</p>
+        </>}
         <AuthForm key={mode} mode={mode} returnTo={returnTo} disabled={!config} />
         <div className={styles.links}>
           {mode === "signin" ? <><Link href={signInPath(returnTo, "reset")}>Forgot password?</Link><p>New to AnaCode? <Link href={signInPath(returnTo, "signup")}>Create an account</Link></p></> : <Link href={signInPath(returnTo)}>Back to sign in</Link>}
         </div>
-        <p className={styles.provider}><ShieldCheck size={14} /> Accounts secured by Supabase</p>
       </section>
+      <aside className={styles.introduction}>
+        <div className={styles.workspaceMark}><CircuitBoard size={28} aria-hidden="true" /></div>
+        <h2>Keep track of your circuit practice.</h2>
+        <p>See your solved challenges and submission history across devices.</p>
+        <Link href="/problems" className={styles.practice}>Practice without an account <ArrowRight size={17} aria-hidden="true" /></Link>
+      </aside>
     </main>
     <SiteFooter />
   </>;
 }
-
-function Arrow() { return <span aria-hidden="true">→</span>; }

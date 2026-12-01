@@ -29,7 +29,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
   const [workspaceLayout,setWorkspaceLayout] = useState<'tabs'|'split'|'stacked'>('stacked');
   const [workspacePanel,setWorkspacePanel] = useState<'code'|'results'>('code');
   const [showDescription,setShowDescription] = useState(false);
-  const [panel,setPanel] = useState<'tests'|'console'|'waveforms'|'schematic'>('tests');
+  const [panel,setPanel] = useState<'tests'|'console'|'waveforms'|'schematic'>(playground ? 'console' : 'tests');
   const [status,setStatus] = useState('Ready');
   const [busy,setBusy] = useState(false);
   const [result,setResult] = useState<HdlResult|null>(null);
@@ -153,8 +153,8 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
       <aside id={`${paneId}-description`} className={styles.problem} aria-label="Problem description">
         <div className={styles.sectionTitle}><FileText size={15}/> Description</div>
         <div className={styles.problemContent}><span className={styles.topic}>{challenge.level} · {challenge.topic}</span><h1>{challenge.title}</h1><p>{challenge.description}</p>
-        <h2>Specification</h2><ul>{challenge.specification.map(item=><li key={item}>{item}</li>)}</ul>
-        <div className={styles.checkNote}><strong>{challenge.checks.toLocaleString()} supplied checks</strong><p>Run uses the testbench in tb.sv. {!playground&&'Submit checks your design with the original supplied testbench, even if you edit tb.sv.'}</p><p>Practice results stay in this browser. They do not count as server-verified scores.</p></div>
+        {challenge.specification.length > 0 && <><h2>Specification</h2><ul>{challenge.specification.map(item=><li key={item}>{item}</li>)}</ul></>}
+        {!playground && <div className={styles.checkNote}><strong>{challenge.checks.toLocaleString()} supplied checks</strong><p>Run uses the testbench in tb.sv. Submit checks your design with the original supplied testbench, even if you edit tb.sv.</p><p>Practice results stay in this browser. They do not count as server-verified scores.</p></div>}
         {challenge.analogLink&&<p className={styles.hint}><a href={challenge.analogLink}>Explore the analog circuit →</a></p>}
         <details><summary>Language and tools</summary><p>Choose Verilog 2005 or SystemVerilog 2012. Icarus supports a subset of SystemVerilog; classes, UVM and full SVA are outside this runtime. Download the project to continue in OSS CAD Suite with Icarus, Yosys and GTKWave.</p><p><a href="/hdl/NOTICE.txt">Open-source credits and runtime provenance</a></p></details>
         <p className={styles.hint}>Drag the dividers to resize. Focus a divider and use its arrow keys for precise adjustments.</p></div>
@@ -170,7 +170,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
         {workspaceLayout!=='tabs'&&<HdlResizeHandle axis={workspaceLayout==='split'?'x':'y'} value={workspaceLayout==='split'?editorWidth:editorShare} min={30} max={68} container={codingRef} label="Resize editor and results" controls={`${paneId}-editor`} onChange={workspaceLayout==='split'?setEditorWidth:setEditorShare} onDragging={setDragging}/>}
         <section className={styles.results} aria-label="HDL simulation results" hidden={workspaceLayout==='tabs'&&workspacePanel!=='results'}>
           <div className={styles.resultsHeader}>
-            <div className={styles.tabs} role="tablist" aria-label="HDL output"><button type="button" role="tab" aria-selected={panel==='tests'} onClick={()=>setPanel('tests')}><CheckCheck size={14}/>Test results</button><button type="button" role="tab" aria-selected={panel==='console'} onClick={()=>setPanel('console')}><Terminal size={14}/>Console</button><button type="button" role="tab" aria-selected={panel==='waveforms'} onClick={()=>setPanel('waveforms')}><Waves size={15}/>Waveforms</button><button type="button" role="tab" aria-selected={panel==='schematic'} onClick={()=>setPanel('schematic')}><Code2 size={15}/>Schematic</button></div>
+            <div className={styles.tabs} role="tablist" aria-label="HDL output">{!playground && <button type="button" role="tab" aria-selected={panel==='tests'} onClick={()=>setPanel('tests')}><CheckCheck size={14}/>Test results</button>}<button type="button" role="tab" aria-selected={panel==='console'} onClick={()=>setPanel('console')}><Terminal size={14}/>Console</button><button type="button" role="tab" aria-selected={panel==='waveforms'} onClick={()=>setPanel('waveforms')}><Waves size={15}/>Waveforms</button><button type="button" role="tab" aria-selected={panel==='schematic'} onClick={()=>setPanel('schematic')}><Code2 size={15}/>Schematic</button></div>
             <div className={styles.actions}><label><span className={styles.visuallyHidden}>Output layout</span><select aria-label="Output layout" value={layout} onChange={event=>{setLayout(event.target.value as typeof layout);if(panel==='tests')setPanel('console');}}><option value="tabs">Tabs</option><option value="split">Side by side</option><option value="stacked">Stacked / scroll</option></select></label><button type="button" disabled={!result?.vcd} onClick={()=>result?.vcd&&download('dump.vcd',result.vcd)}><Download size={13}/>VCD</button></div>
           </div>
           <div className={styles.statusbar}><span className={`${styles.status} ${verdict==='passed'?styles.success:verdict==='failed'?styles.error:''}`} role="status">{verdict==='passed'?`All ${challenge.checks.toLocaleString()} practice checks passed`:verdict==='failed'?'Some practice checks failed':status}{result&&` · ${(result.runtimeMs/1000).toFixed(2)} s`}</span><span>{runKind==='submit'?'Supplied testbench':'Editable testbench'}</span></div>

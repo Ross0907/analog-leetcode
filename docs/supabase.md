@@ -1,6 +1,6 @@
 # Supabase accounts
 
-AnaCode uses Supabase Auth for email/password accounts. Passwords and identity verification are handled by the official `@supabase/supabase-js` and `@supabase/ssr` clients. Application routes validate users with `auth.getUser()` before reading or writing account progress. Browser identity headers are ignored.
+AnaCode uses Supabase Auth for email/password and Google accounts. Passwords, OAuth and identity verification are handled by the official `@supabase/supabase-js` and `@supabase/ssr` clients. Application routes validate users with `auth.getUser()` before reading or writing account progress. Browser identity headers are ignored.
 
 ## Connect a project
 
@@ -41,6 +41,15 @@ The production workflow requires the canonical Worker secret names `SUPABASE_URL
 
 Confirmation and recovery links must be opened in the same browser that requested them: PKCE binds the link to a verifier in that browser's cookie. An expired link, a scanner-consumed link, or a link opened in another browser shows a recoverable error. Users can request another reset link or sign in after confirmation. Existing confirmation emails remain usable until the provider expires them.
 
+## Google configuration
+
+1. In Google Cloud, configure the consent screen and create an OAuth client of type **Web application**. Set its authorized redirect URI to the callback shown in the Supabase Google provider settings. The standard callback is `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. Enable **Google** in Supabase Authentication → Sign In / Providers. Add the Google client ID and secret there.
+3. Add the AnaCode callback to Supabase Authentication → URL Configuration. For the public Pages deployment, use `https://anacode.pages.dev/auth/callback**` to allow the provider and return-path query parameters. Set the Site URL to `https://anacode.pages.dev`.
+4. Confirm the Cloudflare Pages production environment has `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The Google client secret belongs in Supabase.
+
+Exercise the full redirect with the Google button on `/login` after enabling the provider. Google sign-in uses the same server-verified sessions as email sign-in. [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+
 ## Routes and session behavior
 
 | Route | Purpose |
@@ -48,9 +57,9 @@ Confirmation and recovery links must be opened in the same browser that requeste
 | `/login` | Sign in |
 | `/login?mode=signup` | Create an account and send confirmation |
 | `/login?mode=reset` | Request a password reset email |
-| `/auth/callback` | Exchange the PKCE email code for a Supabase session |
+| `/auth/callback` | Exchange a PKCE email or OAuth code for a Supabase session |
 | `/auth/update-password` | Choose a new password with a verified session |
-| `/auth/actions/{action}` | Same-origin POST endpoints for signin, signup, reset-password, update-password, and signout |
+| `/auth/actions/{action}` | Same-origin POST endpoints for signin, signup, google, reset-password, update-password, and signout |
 | `/profile` | Verified account details and saved D1 progress |
 | `/api/progress` | Verified user's solved problem slugs for the catalog; no-store and no email field |
 

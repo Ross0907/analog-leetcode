@@ -1,6 +1,16 @@
 import { expect, test } from '@playwright/test';
 import type { CircuitJsApi } from '../../lib/circuitjs';
 
+test('homepage counters retain readable contrast in dark mode', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('anacode-theme', 'dark'));
+  await page.goto('/');
+  const strip = page.locator('.proof-strip');
+  await expect(strip).toHaveCSS('background-color', 'rgb(38, 38, 38)');
+  await expect(strip.locator('strong').first()).toHaveCSS('color', 'rgb(241, 241, 241)');
+  await expect(strip.locator('span').first()).toHaveCSS('color', 'rgb(213, 213, 213)');
+  await expect(page.locator('.trust-row')).toHaveCSS('color', 'rgb(213, 213, 213)');
+});
+
 test('a slow editor load keeps the saved dark canvas background', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.addInitScript(() => localStorage.setItem('anacode-theme', 'dark'));

@@ -5,6 +5,13 @@
 .breadcrumb > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .breadcrumb nav { display:flex; gap:14px; align-items:center; flex-shrink:0; }
 .breadcrumb a:hover { color:var(--ink); text-decoration:underline; }
+.labBar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; padding:6px 8px; flex:none; }
+.labTitle { display:flex; align-items:center; gap:7px; color:var(--ink); }
+.labTitle h1 { margin:0; font-size:15px; }
+.labBar nav { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.labBar a { padding:4px 8px; border:1px solid var(--line); border-radius:5px; font-size:12px; color:var(--ink-soft); }
+.labBar a:hover { border-color:var(--line-strong); color:var(--ink); }
+.labBar a[aria-current="page"] { background:var(--surface-soft); color:var(--ink); border-color:var(--line-strong); }
 @media(max-width:700px) {
   .workbench { padding:0 3px 3px; }
   .breadcrumb { gap:8px; }

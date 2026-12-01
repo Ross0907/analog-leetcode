@@ -13,6 +13,7 @@ export function SiteFooter() {
           <Link href="/problems">Problems</Link>
           <Link href="/lab">Circuit Lab</Link>
           <Link href="/hdl">HDL practice</Link>
+          <Link href="/hdl/lab">HDL Lab</Link>
           <Link href="/learn">Learning paths</Link>
           <Link href="/about">Engineering principles</Link>
         </div>

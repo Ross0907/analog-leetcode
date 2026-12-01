@@ -6,7 +6,9 @@ Drag the table's right edge to resize the fixed Signal/Value area, or drag the d
 
 The waveform toolbar stays outside the plot. **Fit** shows the full recorded time range; **− / +** zoom around the cursor. **Zoom area** lets you drag a time interval to fill the plot, and Escape cancels an unfinished selection. The horizontal scrollbar, Shift+wheel and horizontal trackpad scrolling move through a zoomed record without moving its cursor. Cursor start/end buttons (Home/End), **Center cursor** (C), and previous/next transition buttons (Alt+Left/Right) navigate actual VCD times. Transition navigation follows the selected signal, or the first signal until one is selected. An off-screen cursor is brought into view when moved with an exact time or navigation action. Lock disables these controls and time gestures while retaining vertical signal scrolling and table resizing.
 
-`/hdl` is the Verilog and SystemVerilog practice track, reachable through **HDL Practice** in desktop/mobile navigation, the home page, and the practice-track switch above both problem libraries. Search, difficulty, topic and local pass-status filters help find an exercise. The six original exercises cover a word multiplexer, saturating adder, enabled counter, flash-ADC thermometer encoder, PWM DAC and a 4-bit SAR controller. The playground opens a working counter example.
+`/hdl` is the Verilog and SystemVerilog practice track, reachable through **HDL Practice** in desktop/mobile navigation, the home page, and the practice-track switch above both problem libraries. Search, difficulty, topic and local pass-status filters help find an exercise. The six original exercises cover a word multiplexer, saturating adder, enabled counter, flash-ADC thermometer encoder, PWM DAC and a 4-bit SAR controller.
+
+**HDL Lab** at `/hdl/lab` provides an ungraded design and testbench workspace with a counter, multiplexer, PWM and blank starting point. Run any example in Icarus and inspect its waveforms or elaborate its schematic. The browser keeps a separate draft for each example. Older playground links and counter drafts open in HDL Lab.
 
 ## Execution and results
 

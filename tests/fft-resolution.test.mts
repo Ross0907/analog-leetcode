@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSpectrum, centeredSpectrumSpan } from '../lib/waveform-analysis';
+import { computeSpectrum, computeSpectrumDetail, centeredSpectrumSpan } from '../lib/waveform-analysis';
 import { prepareFftRecord, fftResolutionRequest } from '../lib/fft-sampling';
 
 const tone = (length: number, rate: number, frequency = 1000, window: 'hann' | 'rectangular' = 'hann') => {
@@ -126,4 +126,37 @@ test('tiny DC ripple keeps its absolute units rather than becoming a normalized 
   const constant = computeSpectrum(time, time.map(() => 1.8), { length, window: 'hann', removeDc: true });
   assert.equal(constant.dominantFrequency, null);
   assert.ok(Math.max(...constant.decibels) < -230, 'Floating-point summation residual remains tiny and cannot appear as a full-scale tone');
+});
+
+test('FFT peak detail evaluates the same acquired signal at off-bin frequencies', () => {
+  const length = 8192;
+  const time = Array.from({ length }, (_, sample) => sample / length);
+  const frequency = 700.375;
+  const values = time.map(t => 1.8 + .532 * Math.sin(2 * Math.PI * frequency * t));
+  const settings = { length, window: 'hann', removeDc: true } as const;
+  const original = computeSpectrum(time, values, settings);
+  const detail = computeSpectrumDetail(time, values, settings, { start: 685, stop: 715 })!;
+  const index = detail.amplitudes.reduce((maximum, value, i) => value > detail.amplitudes[maximum]! ? i : maximum, 0);
+  assert.equal(original.binWidth, 1);
+  assert.equal(detail.stepHz, .125);
+  assert.equal(detail.frequencies[index], frequency);
+  assert.ok(Math.abs(detail.amplitudes[index]! - .532) < 1e-8);
+  assert.ok(detail.amplitudes[index]! > original.amplitudes[700]!);
+  for (let i = 0; i < detail.frequencies.length; i += 8) {
+    const bin = detail.frequencies[i]!;
+    assert.ok(Math.abs(detail.amplitudes[i]! - original.amplitudes[bin]!) < 1e-11);
+  }
+  assert.equal(computeSpectrumDetail(time, values, settings, { start: 1, stop: 500 }), null);
+});
+
+test('weighted DC removal preserves an off-bin peak and leaves a constant record exactly flat', () => {
+  const length = 8192;
+  const time = Array.from({ length }, (_, sample) => sample / length);
+  const settings = { length, window: 'blackman-harris', removeDc: true } as const;
+  const periodic = computeSpectrum(time, time.map(t => 5 + Math.sin(2 * Math.PI * 100.375 * t)), settings);
+  assert.ok(periodic.amplitudes[0]! < 1e-12);
+  assert.ok(periodic.amplitudes[1]! < 1e-5);
+  const constant = computeSpectrum(time, time.map(() => 1.8), settings);
+  assert.ok(constant.amplitudes.every(amplitude => amplitude === 0));
+  assert.equal(computeSpectrum(time, time.map(() => 1.8), { ...settings, removeDc: false }).displayPeakFrequency, null);
 });

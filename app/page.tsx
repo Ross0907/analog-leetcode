@@ -89,9 +89,9 @@ export default function Home() {
 
         <section className="proof-strip">
           <div className="shell proof-grid">
-            <div><strong>9</strong><span>curated launch problems</span></div>
+            <div><strong>{liveChallenges.length}</strong><span>analog problems</span></div>
             <div><strong>4</strong><span>analysis modes</span></div>
-            <div><strong>3</strong><span>server-checked problems</span></div>
+            <div><strong>{liveChallenges.filter(challenge => challenge.judge).length}</strong><span>server-checked problems</span></div>
             <div><strong>25</strong><span>standard schematic symbols</span></div>
           </div>
         </section>

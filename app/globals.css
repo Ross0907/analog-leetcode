@@ -186,7 +186,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .hero h1 span { color: var(--amber-dark); }
 .hero-lede { margin: 0; max-width: 555px; color: #566176; font-size: 18px; line-height: 1.65; letter-spacing: -.2px; }
 .hero-actions { margin-top: 31px; display: flex; gap: 11px; flex-wrap: wrap; }
-.trust-row { margin-top: 25px; display: flex; flex-wrap: wrap; gap: 18px; color: #6b7280; font-size: 12px; font-weight: 580; }
+.trust-row { margin-top: 25px; display: flex; flex-wrap: wrap; gap: 18px; color: var(--ink-soft); font-size: 12px; font-weight: 580; }
 .trust-row span { display: flex; align-items: center; gap: 5px; }
 .trust-row svg { color: var(--teal); }
 .hero-workbench { position: relative; overflow: hidden; border: 1px solid #28364c; border-radius: 14px; background: #101827; color: #d4dbe6; box-shadow: 0 35px 80px rgba(20,32,50,.22), 0 8px 20px rgba(20,32,50,.14); transform: perspective(1400px) rotateY(-1.8deg) rotateX(.6deg); }
@@ -228,12 +228,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .accept-card strong span { color: #718197; font-size: 12px; }
 .hero-workbench-footer { height: 39px; position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 15px; border-top: 1px solid #29364a; color: #6f7f95; font: 9px var(--font-geist-mono); }
 .hero-workbench-footer span { display: flex; align-items: center; gap: 5px; }
-.proof-strip { border-block: 1px solid var(--line); background: #fff; }
+.proof-strip { border-block: 1px solid var(--line); background: var(--surface-soft); }
 .proof-grid { min-height: 96px; display: grid; grid-template-columns: repeat(4, 1fr); }
 .proof-grid > div { display: flex; align-items: center; justify-content: center; gap: 13px; border-right: 1px solid var(--line); }
 .proof-grid > div:first-child { border-left: 1px solid var(--line); }
 .proof-grid strong { color: var(--ink); font: 700 25px var(--font-geist-mono); }
-.proof-grid span { max-width: 90px; color: var(--muted); font-size: 11px; line-height: 1.35; text-transform: uppercase; letter-spacing: .45px; }
+.proof-grid span { max-width: 105px; color: var(--ink-soft); font-size: 11px; line-height: 1.35; text-transform: uppercase; letter-spacing: .45px; }
 .section { padding-block: 104px; }
 .section-tint { background: #f0f3f6; border-block: 1px solid #e4e8ee; }
 .section-heading { margin-bottom: 45px; }
