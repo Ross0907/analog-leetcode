@@ -2,15 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { automaticFftCapture,detectSpectrumPeaks } from '../lib/fft-quality';
 import { computeSpectrum } from '../lib/waveform-analysis';
+import { maximumFftDepth } from '../lib/fft-sampling';
 import { formatEngineering } from '../lib/engineering';
 
 test('automatic FFT plans one maximum-depth coherent record inside time and memory limits',()=>{
  const x=Array.from({length:8192},(_,i)=>i*.005/8192),values=x.map(t=>2*Math.sin(2*Math.PI*1000*t));
  const request=automaticFftCapture(x,[{id:'v',name:'V(out)',unit:'V',quantity:'voltage',values}])!;
- assert.equal(request.fftLength,131072);assert(request.recordDuration>.5);assert(request.recordDuration+request.settleDuration<=10);assert(Math.abs(request.recordDuration*1000-Math.round(request.recordDuration*1000))<.01);
+ assert.equal(request.fftLength,262144);assert(request.recordDuration>.5);assert(request.recordDuration+request.settleDuration<=10);assert(Math.abs(request.recordDuration*1000-Math.round(request.recordDuration*1000))<.01);
+ const bandwidthLimited=automaticFftCapture(x,Array.from({length:8},(_,i)=>({id:String(i),name:String(i),unit:'V',quantity:'voltage' as const,values})))!;
+ assert.equal(bandwidthLimited.fftLength,131072);
+ assert.equal(bandwidthLimited.recordDuration,request.recordDuration);
+ assert.equal(request.fftLength/request.recordDuration,2*bandwidthLimited.fftLength/bandwidthLimited.recordDuration);
+ assert.equal(maximumFftDepth(7),262144);
  const startup=automaticFftCapture(x,[{id:'v',name:'V(out)',unit:'V',quantity:'voltage',values:values.map((v,i)=>v+4*Math.exp(-x[i]/.0001))}])!;
  assert(startup.settleDuration>.019);assert(Math.abs(startup.recordDuration*1000-Math.round(startup.recordDuration*1000))<.01);
- const bounded=automaticFftCapture(x,[{id:'v',name:'V(out)',unit:'V',quantity:'voltage',values}],1.999)!;assert(bounded.recordDuration+bounded.settleDuration<=1.999);assert.equal(bounded.fftLength,131072);
+ const bounded=automaticFftCapture(x,[{id:'v',name:'V(out)',unit:'V',quantity:'voltage',values}],1.999)!;assert(bounded.recordDuration+bounded.settleDuration<=1.999);assert.equal(bounded.fftLength,262144);
  const many=automaticFftCapture(x,Array.from({length:32},(_,i)=>({id:String(i),name:String(i),unit:'V',quantity:'voltage' as const,values})))!;
  assert.equal(many.fftLength,32768);assert((many.fftLength*33)<=2097152);
 });

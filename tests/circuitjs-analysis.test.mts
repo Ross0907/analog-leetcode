@@ -35,10 +35,10 @@ test('settled SPICE records retain their interval and periodic stimulus through 
 
 test('maximum settled SPICE depth remains within the actual retained-record limit', () => {
   for (const settleDuration of [0, .004]) {
-    const result = circuitJsAnalysis(api(divider()), { ...settings, type: 'transient', duration: .001, settleDuration, samples: 131072 });
+    const result = circuitJsAnalysis(api(divider()), { ...settings, type: 'transient', duration: .001, settleDuration, samples: 262144 });
     assert.doesNotThrow(() => validateSimulatorNetlist(result.deck));
   }
-  assert.throws(() => validateSimulatorNetlist('Too dense\nV1 in 0 DC 1\nR1 in 0 1k\n.tran 1n 1m .0008 1n\n.end'), /point preview limit/);
+  assert.throws(() => validateSimulatorNetlist('Too dense\nV1 in 0 DC 1\nR1 in 0 1k\n.tran 0.5n 1m .0008 0.5n\n.end'), /point preview limit/);
 });
 
 test('current bindings preserve native identity and compiled references across grounds, IC supplies and block internals', () => {

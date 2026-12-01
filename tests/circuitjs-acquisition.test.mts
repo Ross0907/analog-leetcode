@@ -19,11 +19,14 @@ test('ring storage stays bounded and preserves actual chronological samples afte
   assert.throws(() => buffer.append(1001, [NaN, 2]), /invalid sample/);
 });
 
-test('131072 samples are available and many channels obey the combined memory budget', () => {
+test('262144 samples are available to seven probes within the unchanged memory budget', () => {
+  assert.equal(acquisitionCapacity(7, 262144), 262144);
+  assert.equal(new AcquisitionBuffer(7, 262144).byteLength, 16 * 1024 * 1024);
+  assert.equal(acquisitionCapacity(8, 262144), Math.floor(MAX_ACQUISITION_VALUES / 9));
   assert.equal(acquisitionCapacity(2, 131072), 131072);
   assert.equal(acquisitionCapacity(32, 65536), Math.floor(MAX_ACQUISITION_VALUES / 33));
   assert.throws(() => acquisitionCapacity(33, 65536), /32 probes/);
-  assert.throws(() => acquisitionCapacity(2, 131073), /131,072/);
+  assert.throws(() => acquisitionCapacity(2, 262145), /262,144/);
 });
 
 function fixture() {

@@ -1,16 +1,14 @@
+import { acquisitionSampleCapacity, MAX_ACQUISITION_SAMPLES } from './acquisition-limits';
 import { MAX_CIRCUITJS_PROBES, readCircuitJsProbe, type CircuitJsApi, type CircuitJsProbe } from './circuitjs';
 import type { SimulationPayload } from './simulator-contract';
 
-export const MAX_ACQUISITION_SAMPLES = 131_072;
-export const ACQUISITION_SAMPLE_OPTIONS = [128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, MAX_ACQUISITION_SAMPLES];
-// Time plus every channel share a 16 MiB typed-array budget. Snapshots are
-// published by the UI at a bounded rate, never on each solver timestep.
-export const MAX_ACQUISITION_VALUES = 2_097_152;
+export { MAX_ACQUISITION_SAMPLES, MAX_ACQUISITION_VALUES } from './acquisition-limits';
+export const ACQUISITION_SAMPLE_OPTIONS = [128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, MAX_ACQUISITION_SAMPLES];
 
 export function acquisitionCapacity(channels: number, requested: number) {
   if (!Number.isInteger(channels) || channels < 1 || channels > MAX_CIRCUITJS_PROBES) throw new Error('Enable between 1 and 32 probes.');
-  if (!Number.isInteger(requested) || requested < 128 || requested > MAX_ACQUISITION_SAMPLES) throw new Error('Choose between 128 and 131,072 samples.');
-  return Math.min(requested, Math.floor(MAX_ACQUISITION_VALUES / (channels + 1)));
+  if (!Number.isInteger(requested) || requested < 128 || requested > MAX_ACQUISITION_SAMPLES) throw new Error(`Choose between 128 and ${MAX_ACQUISITION_SAMPLES.toLocaleString('en-US')} samples.`);
+  return Math.min(requested, acquisitionSampleCapacity(channels));
 }
 
 /** Fixed-storage chronological ring: no growing arrays, synthesized samples or interpolation. */

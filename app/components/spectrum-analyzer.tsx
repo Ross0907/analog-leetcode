@@ -4,13 +4,14 @@ import { detectSpectrumPeaks } from '../../lib/fft-quality';
 import { useId, useMemo, useState } from 'react';
 import type { Trace } from '../../lib/simulator-contract';
 import { computeSpectrum, computeSpectrumDetail, spectrumSignalStop, centeredSpectrumSpan, type WindowFunction } from '../../lib/waveform-analysis';
-import { fftCaptureRequest, fftResolutionRequest, fftLongRecordRequest, inspectFftSampling, prepareFftRecord } from '../../lib/fft-sampling';
+import { fftCaptureRequest, fftResolutionRequest, fftLongRecordRequest, FFT_SAMPLE_OPTIONS, inspectFftSampling, maximumFftDepth, prepareFftRecord } from '../../lib/fft-sampling';
 import { formatEngineering } from '../../lib/engineering';
 import { BrowserOscilloscope } from './browser-oscilloscope';
 import { useInstrumentPanel, useTraceSelection, type CaptureRequest } from './instrument-state';
 import styles from './spectrum-analyzer.module.css';
 
 const PEAK_VIEW_DYNAMIC_RANGE_DB = 120;
+const LOW_SIDELOBE_PEAK_VIEW_RANGE_DB = 80;
 const FOCUSED_PEAK_HEADROOM_DB = 18;
 
 function spectrumDisplay(
@@ -58,8 +59,10 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
   const signalRange = frequencyRange === 'signal';
   const samplingResult = useMemo(() => { try { return { sampling: inspectFftSampling(time), error: null }; } catch (cause) { return { sampling: null, error: cause instanceof Error ? cause.message : 'Invalid sample times.' }; } }, [time]);
   const sampling = samplingResult.sampling;
-  const length = controlledLength ?? localLength ?? (sampling?.supportedLength || 1024);
-  const usedLength = Math.min(length, sampling?.supportedLength ?? 0);
+  const maxDepth = maximumFftDepth(traces.length);
+  const supportedLength = Math.min(maxDepth, sampling?.supportedLength ?? 0);
+  const length = controlledLength ?? localLength ?? (supportedLength || 1024);
+  const usedLength = Math.min(length, supportedLength);
   const request = sampling && usedLength < length ? fftCaptureRequest(sampling, length, traces.length) : null;
   const recordResult = useMemo(() => {
     try {
@@ -101,7 +104,6 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
   const markerFrequency = marker?.frequency ?? automaticPeak ?? 0;
   const visibleStart = frequencyRange === 'peak' ? centeredSpan?.start ?? 0 : start;
   const visibleStop = frequencyRange === 'peak' ? centeredSpan?.stop ?? signalStop ?? 0 : signalRange ? signalStop ?? 0 : stop;
-  const maxDepth = 2 ** Math.floor(Math.log2(Math.min(131072, Math.floor(2097152 / (Math.max(1, traces.length) + 1)))));
   const desiredDuration = requestedDuration ?? (spectrum ? Math.min(10 - settleDuration, Math.max(8 / spectrum.binWidth, (spectrum.periodicFrequency ? 40 : 128) / (spectrum.periodicFrequency ?? spectrum.displayPeakFrequency ?? spectrum.binWidth))) : 0);
   const longerRequest = spectrum ? (tradeBandwidth ? fftLongRecordRequest(1 / spectrum.binWidth, desiredDuration, settleDuration, traces.length) : fftResolutionRequest(spectrum.sampleRate, spectrum.length, desiredDuration, settleDuration, traces.length)) : null;
   const plots = useMemo(() => {
@@ -119,11 +121,19 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
   const focusedDisplay = useMemo(() => displayX && displayValues && peakDetail
     ? spectrumDisplay(displayX, displayValues, peakDetail, db) : undefined,
   [displayX, displayValues, peakDetail, db]);
+  const focusedDisplayTraces = useMemo(() => focusedPlot && focusedDisplay
+    ? focusedPlot.traces.map(candidate => candidate === focusedPlotTrace ? { ...candidate, display: focusedDisplay } : candidate)
+    : undefined,
+  [focusedPlot, focusedPlotTrace, focusedDisplay]);
   const maximumAutoYSpan = useMemo(() => {
     const frequency = centeredPeak ?? spectrum?.displayPeakFrequency;
     if (!db || !spectrum || frequency == null || detailStart === undefined || detailStop === undefined) return undefined;
+    const viewRange = windowName === 'blackman-harris' ? LOW_SIDELOBE_PEAK_VIEW_RANGE_DB : PEAK_VIEW_DYNAMIC_RANGE_DB;
     const selectedPeakDb = spectrum.decibels[Math.round(frequency / spectrum.binWidth)];
-    if (!Number.isFinite(selectedPeakDb)) return PEAK_VIEW_DYNAMIC_RANGE_DB;
+    if (!Number.isFinite(selectedPeakDb)) return viewRange;
+    const weakestPeakDb = measuredPeaks.reduce((lowest, peak) => (
+      peak.frequency >= detailStart && peak.frequency <= detailStop ? Math.min(lowest, peak.decibels) : lowest
+    ), selectedPeakDb);
     let visibleMaximum = selectedPeakDb;
     for (const { spectrum: candidate } of results) {
       if (!candidate) continue;
@@ -132,8 +142,8 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
       for (let index = first; index <= last; index++) visibleMaximum = Math.max(visibleMaximum, candidate.decibels[index]);
     }
     if (peakDetail) for (const value of peakDetail.decibels) visibleMaximum = Math.max(visibleMaximum, value);
-    return Math.max(PEAK_VIEW_DYNAMIC_RANGE_DB, visibleMaximum - selectedPeakDb + FOCUSED_PEAK_HEADROOM_DB);
-  }, [centeredPeak, db, detailStart, detailStop, peakDetail, results, spectrum]);
+    return Math.max(viewRange, visibleMaximum - weakestPeakDb + FOCUSED_PEAK_HEADROOM_DB);
+  }, [centeredPeak, db, detailStart, detailStop, measuredPeaks, peakDetail, results, spectrum, windowName]);
   const customSpanIsInvalid = frequencyRange === 'custom' && plots.some(plot => {
     const first = plot.x.findIndex(frequency => frequency >= visibleStart);
     const second = plot.x[first + 1];
@@ -150,7 +160,7 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
   const markerIndex = spectrum ? Math.max(0, Math.min(spectrum.frequencies.length - 1, Math.round(markerFrequency / spectrum.binWidth))) : 0;
   const display = (value: number | null | undefined, unit: string) => value === null || value === undefined ? 'Unavailable' : formatEngineering(value, unit);
   const autoSet = () => {
-    setLength(sampling?.supportedLength || 64);
+    setLength(supportedLength || 64);
     if (focused && !hasCenteredPeak(focused)) {
       setSelectedId('');
       selectTrace(null);
@@ -174,11 +184,11 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
     setAutoVersion(version => version + 1);
   };
 
-  return <section className={styles.panel} aria-label="Spectrum analyzer" hidden={panel.hidden} data-instrument-maximized={panel.maximized} data-fft-requested={length} data-fft-used={usedLength} data-record-start={spectrum?.recordStart} data-record-end={spectrum?.recordEnd} data-bin-width={spectrum?.binWidth} data-detail-step={peakDetail?.stepHz}>
-    <div className={styles.heading}><strong>Spectrum analyzer</strong><span>{usedLength.toLocaleString()} supported samples per trace</span>{!visiblePlots.length && <button type="button" onClick={autoSet}>Auto set</button>}</div>
+  return <section className={styles.panel} aria-label="Spectrum analyzer" hidden={panel.hidden} data-instrument-maximized={panel.maximized} data-fft-requested={length} data-fft-used={usedLength} data-record-start={spectrum?.recordStart} data-record-end={spectrum?.recordEnd} data-sample-rate={spectrum?.sampleRate} data-bin-width={spectrum?.binWidth} data-detail-step={peakDetail?.stepHz}>
+    <div className={styles.heading}><strong>Spectrum analyzer</strong>{spectrum && <span>{spectrum.length.toLocaleString()} FFT samples per trace</span>}{!visiblePlots.length && <button type="button" onClick={autoSet}>Auto set</button>}</div>
     <div className={styles.controls}>
       <label htmlFor={id + '-channel'}>Channel<select id={id + '-channel'} value={trace?.id ?? ''} onChange={event => { setSelectedId(event.target.value); selectTrace(event.target.value); }}>{traces.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select></label>
-      <label htmlFor={id + '-length'}>FFT samples<select id={id + '-length'} value={length} onChange={event => setLength(Number(event.target.value))}>{[64,128,256,512,1024,2048,4096,8192,16384,32768,65536,131072].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+      <label htmlFor={id + '-length'}>FFT samples<select id={id + '-length'} value={length} onChange={event => setLength(Number(event.target.value))}>{FFT_SAMPLE_OPTIONS.map(value => <option key={value} value={value} disabled={value > maxDepth}>{value.toLocaleString('en-US')}</option>)}</select></label>
       <label htmlFor={id + '-window'}>Window<select id={id + '-window'} value={windowName} onChange={event => setWindowName(event.target.value as WindowFunction)}><option value="rectangular">Rectangular</option><option value="hann">Hann</option><option value="hamming">Hamming</option><option value="blackman">Blackman</option><option value="blackman-harris">Blackman–Harris (low sidelobes)</option></select></label>
       <label className={styles.toggle}><input type="checkbox" checked={removeDc} onChange={event => setRemoveDc(event.target.checked)}/> Remove DC</label>
       <label className={styles.toggle}><input type="checkbox" checked={logFrequency} onChange={event => setLogFrequency(event.target.checked)}/> Log frequency</label>
@@ -187,18 +197,19 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
       <label htmlFor={id + '-start'}>Start / Hz<input id={id + '-start'} type="number" min="0" value={Number(visibleStart.toPrecision(12))} onChange={event => { setFrequencyRange('custom'); setStop(visibleStop); setStart(Math.max(0, Number(event.target.value))); }}/></label>
       <label htmlFor={id + '-stop'}>Stop / Hz (0 = full)<input id={id + '-stop'} type="number" min="0" value={Number(visibleStop.toPrecision(12))} onChange={event => { setFrequencyRange('custom'); setStart(visibleStart); setStop(Math.max(0, Number(event.target.value))); }}/></label>
     </div>
-    {onQualityChange && <div className={styles.controls}><label>Capture quality<select aria-label="FFT capture quality" disabled={busy} value={quality??'auto'} onChange={event=>onQualityChange(event.target.value as 'auto'|'short')}><option value="auto">Automatic · longest useful record / maximum samples</option><option value="short">Short · fast preview</option></select></label><span role="status">{busy?'Acquiring the measured FFT record…':quality==='auto'?'Automatic quality · bounded to 10 s and the channel memory budget.':'Short capture selected.'}</span></div>}
+    {onQualityChange && <div className={styles.controls}><label>Capture quality<select aria-label="FFT capture quality" disabled={busy} value={quality??'auto'} onChange={event=>onQualityChange(event.target.value as 'auto'|'short')}><option value="auto">Automatic · maximum depth</option><option value="short">Short · fast preview</option></select></label>{busy && <span role="status">Acquiring the FFT record…</span>}</div>}
     <label className={styles.toggle}><input type="checkbox" checked={showPeaks} onChange={event=>setShowPeaks(event.target.checked)}/> Detect and label peaks</label>
     {peaks.length>0 && <div className={styles.controls} aria-label="Detected FFT peaks">{peaks.map((peak,index)=><button key={peak.index} type="button" onClick={() => zoomToPeak(peak.frequency)} title="Zoom to this measured peak">P{index+1}: {display(peak.frequency,'Hz')} · {display(db?peak.decibels:peak.amplitude,db?'dB':trace?.unit??'V')}</button>)}</div>}
     {samplingResult.error && <p role="alert" className={styles.note}>{samplingResult.error}</p>}
-    {sampling && usedLength < length && <div className={styles.captureNotice} role="status"><p>Requested {length.toLocaleString()} FFT samples; {usedLength ? `showing ${usedLength.toLocaleString()} supported samples` : 'this record does not support a 64-point FFT'}. The record has {time.length.toLocaleString()} readings; adaptive solver steps do not all have equal spacing.</p>
-      {request && onRequestCapture ? <button type="button" onClick={() => onRequestCapture(request)}>Capture more samples for {length.toLocaleString()}-point FFT</button> : <p>{request ? 'Choose a deeper capture with a smaller sample interval, then run again.' : `This depth exceeds this record's acquisition budget. Use up to ${sampling.supportedLength.toLocaleString()} supported FFT samples, or reduce the number of probes.`}</p>}
+    {sampling && usedLength < length && !busy && <div className={styles.captureNotice} role="status">
+      <p>Requested {length.toLocaleString()} FFT samples. {usedLength ? `This record supports ${usedLength.toLocaleString()} samples per trace.` : 'A minimum of 64 supported samples is required.'}</p>
+      {request && onRequestCapture ? <button type="button" onClick={() => onRequestCapture(request)}>Capture more samples for {length.toLocaleString()}-point FFT</button> : <p>{length > maxDepth ? `The active probes support up to ${maxDepth.toLocaleString()} FFT samples per trace. Reduce enabled probes for a deeper FFT.` : 'Capture a deeper record at a smaller sample interval.'}</p>}
     </div>}
     {results.map(result => result.error && <p key={result.trace.id} role="status" className={styles.note}>{result.trace.name}: {result.error}</p>)}
-    {signalRange && signalStop !== null && <p className={styles.note}>Showing the measured signal band through {formatEngineering(signalStop, 'Hz')}. This fits 99.9% of non-DC spectral power with margin. Choose Full Nyquist range to inspect higher-frequency noise and spurs; FFT data and measurements are unchanged.</p>}
-    {frequencyRange === 'peak' && <p className={styles.note}>{centeredSpan ? "Centered on the selected channel's measured peak." : 'No interior peak can be centered. Showing the available signal band.'} {peakDetail && <>Detail evaluates the same window every {formatEngineering(peakDetail.stepHz, 'Hz')}. Markers and measurements use the original FFT bins. </>}Use Fit signal band for a wider view or Full Nyquist range for the full bandwidth.</p>}
+    {signalRange && signalStop !== null && <p className={styles.note}>Signal band through {formatEngineering(signalStop, 'Hz')}, covering at least 99.9% of non-DC spectral power.</p>}
+    {frequencyRange === 'peak' && <p className={styles.note}>{centeredSpan ? "Centered on the selected channel's measured peak." : 'Showing the available band. Centering requires a peak inside the band.'} {peakDetail && <>Plot detail spacing is {formatEngineering(peakDetail.stepHz, 'Hz')}. Markers and measurements use the original FFT bins.</>}</p>}
     {spectrum && spectrum.periodicFrequency === null && <p className={styles.note}>This record does not establish a repeating waveform. Steps and settling responses have a broad spectrum; use a longer measured record to resolve repetitions. Increasing sample count alone cannot narrow these peaks.</p>}
-    {spectrum && <div className={styles.recordSummary} aria-label="FFT record summary"><strong>{formatEngineering(1 / spectrum.binWidth, 's')} FFT window · {formatEngineering(spectrum.binWidth, 'Hz')} per bin</strong><span>Measured interval {formatEngineering(spectrum.recordStart, 's')} → {formatEngineering(spectrum.recordEnd, 's')} · {usedLength.toLocaleString()} samples · {formatEngineering(spectrum.sampleRate, 'Hz')} sample rate</span></div>}
+    {spectrum && <div className={styles.recordSummary} aria-label="FFT record summary"><strong>{formatEngineering(1 / spectrum.binWidth, 's')} FFT window · {formatEngineering(spectrum.binWidth, 'Hz')} per bin</strong><span>Record interval {formatEngineering(spectrum.recordStart, 's')} → {formatEngineering(spectrum.recordEnd, 's')} · {spectrum.length.toLocaleString()} samples · {formatEngineering(spectrum.sampleRate, 'Hz')} sample rate</span></div>}
     {quality !== 'auto' && spectrum && longerRequest && onRequestCapture && (spectrum.displayPeakFrequency ?? 0) / spectrum.binWidth < 16 && <div className={styles.captureNotice}><strong>Short record: this peak is not well resolved.</strong><p>Capture {formatEngineering(longerRequest.recordDuration, 's')} with {longerRequest.fftLength.toLocaleString()} measured samples for {formatEngineering(1/longerRequest.recordDuration, 'Hz')} bins. New Nyquist: {formatEngineering(longerRequest.fftLength/longerRequest.recordDuration/2, 'Hz')}. Settling can be set below.</p><button type="button" onClick={()=>{setLength(longerRequest.fftLength);onRequestCapture(longerRequest);}}>Resolve spectrum with a longer capture</button></div>}
     {customSpanIsInvalid && <p role="alert" className={styles.note}>Select a frequency span containing at least two bins.</p>}
     {visiblePlots.map(plot => <BrowserOscilloscope
@@ -210,7 +221,7 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
       maxAutoYSpan={maximumAutoYSpan}
       markers={plotMarkers}
       x={plot.x}
-      traces={plot === focusedPlot && focusedDisplay ? plot.traces.map(candidate => candidate === focusedPlotTrace ? { ...candidate, display: focusedDisplay } : candidate) : plot.traces}
+      traces={plot === focusedPlot ? focusedDisplayTraces ?? plot.traces : plot.traces}
       title={plots.length > 1 ? 'FFT spectrum · ' + plot.unit : 'FFT spectrum'}
       domain="frequency"
       xScale={logFrequency ? 'log' : 'linear'}

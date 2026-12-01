@@ -1,3 +1,4 @@
+import { acquisitionSampleCapacity, MAX_ACQUISITION_SAMPLES } from './acquisition-limits';
 import type { SimulationPayload } from './simulator-contract';
 
 /** Public upstream JS API, plus the small native measurement extensions in patch-circuitjs-api.mjs. */
@@ -154,7 +155,7 @@ export function captureCircuitJs(api: CircuitJsApi, probes: CircuitJsProbe[], du
   if (!(duration >= 1e-9 && duration <= 10) || !Number.isFinite(duration)) throw new Error('Capture duration must be between 1 ns and 10 seconds.');
   const settleDuration = options.settleDuration ?? 0;
   if (!Number.isFinite(settleDuration) || settleDuration < 0 || settleDuration + duration > 10) throw new Error('Capture and settling time together must be at most 10 seconds.');
-  if (!Number.isInteger(requestedSamples) || requestedSamples < 128 || requestedSamples > 131072) throw new Error('Choose between 128 and 131,072 samples.');
+  if (!Number.isInteger(requestedSamples) || requestedSamples < 128 || requestedSamples > MAX_ACQUISITION_SAMPLES) throw new Error(`Choose between 128 and ${MAX_ACQUISITION_SAMPLES.toLocaleString('en-US')} samples.`);
   const active = probes.filter((probe) => probe.enabled);
   if (!active.length || active.length > MAX_CIRCUITJS_PROBES) throw new Error('Enable between 1 and 32 probes before capturing.');
   const elements = api.getElements();
@@ -169,7 +170,7 @@ export function captureCircuitJs(api: CircuitJsApi, probes: CircuitJsProbe[], du
   const initialTime = api.getTime();
   const x: number[] = [];
   const values = active.map(() => [] as number[]);
-  const maxPoints = Math.min(131072, Math.floor(2097152 / (active.length + 1)));
+  const maxPoints = acquisitionSampleCapacity(active.length);
   const effectiveTarget = Math.min(requestedSamples, maxPoints);
   const previousMaxStep = api.getMaxTimeStep();
   // The first reading is the first accepted step, not a synthesized t=0 point.
@@ -232,8 +233,11 @@ export function captureCircuitJs(api: CircuitJsApi, probes: CircuitJsProbe[], du
         values[index].push(value);
       }
       x.push(time);
-      if (time >= (settleDuration + duration) * (1 - 1e-10)) complete();
-      else if (x.length >= maxPoints) complete(true);
+      const stop = settleDuration + duration;
+      if (time >= stop * (1 - 1e-10)) complete();
+      // Phase at the settling boundary can leave the final timestamp up to
+      // one planned sample earlier even when the full record was captured.
+      else if (x.length >= maxPoints) complete(stop - time > captureStep);
     } catch (cause) { fail(cause instanceof Error ? cause.message : 'Capture failed.'); }
   }
   function pump() {

@@ -1,5 +1,5 @@
 import FFT from "fft.js";
-import { prepareFftRecord, type FftRecord } from './fft-sampling';
+import { prepareFftRecord, MAX_FFT_LENGTH, type FftRecord } from './fft-sampling';
 
 export type WaveformPoint = { x: number; y: number };
 export type WindowFunction = "rectangular" | "hann" | "hamming" | "blackman" | "blackman-harris";
@@ -132,7 +132,9 @@ type SpectrumOptions = {
 
 function windowedSpectrumRecord(time: ArrayLike<number>, values: ArrayLike<number>, options: SpectrumOptions) {
   const { length, window, removeDc } = options;
-  if (!Number.isInteger(length) || length < 64 || length > 131072 || (length & (length - 1)) !== 0) throw new Error("FFT length must be a power of two from 64 to 131072.");
+  if (!Number.isInteger(length) || length < 64 || length > MAX_FFT_LENGTH || (length & (length - 1)) !== 0) {
+    throw new Error(`FFT length must be a power of two from 64 to ${MAX_FFT_LENGTH.toLocaleString()}.`);
+  }
   if (time.length !== values.length || time.length < length) throw new Error(`Capture at least ${length} samples for this FFT length.`);
   const record = options.record?.time === time && options.record.length === length ? options.record : prepareFftRecord(time, length);
   for (let i = 0; i < values.length; i++) if (!Number.isFinite(Number(values[i]))) throw new Error('FFT requires finite samples.');

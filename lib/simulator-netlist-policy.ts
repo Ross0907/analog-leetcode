@@ -1,11 +1,14 @@
+import { MAX_ACQUISITION_SAMPLES } from "./acquisition-limits";
 import { parseEngineeringNumber } from "./engineering";
 
 export const SIMULATOR_NETLIST_LIMITS = Object.freeze({
   bytes: 12_000,
   lines: 180,
   outputPoints: 131_072,
-  // ngspice adds accepted points around startup and waveform breakpoints.
   adaptiveOutputPoints: 262_144,
+  transientOutputPoints: MAX_ACQUISITION_SAMPLES,
+  // ngspice adds accepted points around startup and waveform breakpoints.
+  adaptiveTransientOutputPoints: MAX_ACQUISITION_SAMPLES + 32_768,
   // All raw vectors, including the axis and both complex components, count.
   resultValues: 8_388_608,
   probes: 32,
@@ -147,7 +150,7 @@ function validateAnalysis(line: string) {
     const intervals = (stop - start) / Math.min(step, maximumStep);
     // ngspice retains t=0 for an ordinary record, but starts strictly after a
     // nonzero TSTART. Settling must not consume one of the recorded samples.
-    enforcePointLimit(Math.ceil(intervals - 1e-9 * Math.max(1, intervals)) + (start === 0 ? 1 : 0));
+    enforcePointLimit(Math.ceil(intervals - 1e-9 * Math.max(1, intervals)) + (start === 0 ? 1 : 0), SIMULATOR_NETLIST_LIMITS.transientOutputPoints);
     return;
   }
   if (directive === ".ac") {
@@ -218,8 +221,8 @@ function integerNumber(token: string | undefined, label: string, maximum: number
   return value;
 }
 
-function enforcePointLimit(points: number) {
-  if (!Number.isFinite(points) || points < 1 || points > SIMULATOR_NETLIST_LIMITS.outputPoints) {
-    throw new Error(`Analysis exceeds the ${SIMULATOR_NETLIST_LIMITS.outputPoints.toLocaleString()}-point preview limit.`);
+function enforcePointLimit(points: number, limit: number = SIMULATOR_NETLIST_LIMITS.outputPoints) {
+  if (!Number.isFinite(points) || points < 1 || points > limit) {
+    throw new Error(`Analysis exceeds the ${limit.toLocaleString()}-point preview limit.`);
   }
 }

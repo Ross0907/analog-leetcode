@@ -8,8 +8,8 @@ import { parsePreferences } from '../lib/workspace-preferences';
 import { netlistGraph } from '../lib/hdl-netlist';
 
 test('long-record acquisition resolves a 100 Hz tone using real samples at the memory ceiling',()=>{
-  const plan=fftLongRecordRequest(.005,.4,.08,2)!;
-  assert.equal(plan.fftLength,131072);assert.equal(plan.recordDuration,.4);
+  const plan=fftLongRecordRequest(.005,.4,.08,7)!;
+  assert.equal(plan.fftLength,262144);assert.equal(plan.recordDuration,.4);
   const step=plan.recordDuration/plan.fftLength;
   const time=Array.from({length:plan.fftLength},(_,i)=>plan.settleDuration+(i+1)*step);
   const values=time.map(t=>2*Math.sin(2*Math.PI*100*t));

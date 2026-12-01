@@ -11,6 +11,7 @@ import { generateSpiceDeckFromCircuitDocument } from '../../lib/circuit-spice';
 import { circuitJsCaptureTimeLimit, circuitJsAnalysis, circuitJsAnalysisOptions, circuitJsAnalysisElements, type NativeAnalysisSettings, type NativeSourceOverride } from '../../lib/circuitjs-analysis';
 import { ScopeResult, SimulationConsole } from './simulation-console';
 import { ACQUISITION_SAMPLE_OPTIONS, startCircuitJsAcquisition, type CircuitJsAcquisition } from '../../lib/circuitjs-acquisition';
+import { acquisitionSampleCapacity, MAX_ACQUISITION_SAMPLES } from '../../lib/acquisition-limits';
 import type { JudgeKind } from '../../lib/challenges';
 import styles from './circuitjs-workbench.module.css';
 import { KiCadSymbolPalette } from './kicad-symbol-palette';
@@ -323,7 +324,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
             freshStarter = false;
             starter = validateCircuitJsText(saved.circuit); restoredProbesRef.current = Array.isArray(saved.probes) ? saved.probes.slice(0, MAX_CIRCUITJS_PROBES) : null;
             if (typeof saved.duration === 'number' && saved.duration >= 1e-9 && saved.duration <= 10) setDuration(String(saved.duration));
-            if (typeof saved.samples === 'number' && Number.isInteger(saved.samples) && saved.samples >= 128 && saved.samples <= 131072) setSamples(String(saved.samples));
+            if (typeof saved.samples === 'number' && Number.isInteger(saved.samples) && saved.samples >= 128 && saved.samples <= MAX_ACQUISITION_SAMPLES) setSamples(String(saved.samples));
             if (saved.analysisSettings && typeof saved.analysisSettings === 'object') {
               settingsRef.current = { ...settingsRef.current, ...saved.analysisSettings };
               setAnalysisSettings(settingsRef.current);
@@ -540,6 +541,8 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     finally { autoFftPendingRef.current=false; cancelCaptureRef.current = null; if (mountedRef.current) setCapturing(false); }
   }
   const displayedPayload = resultSource === 'spice' ? spicePayload : payload;
+  const enabledProbeCount = probes.filter(probe => probe.enabled).length;
+  const captureCapacity = acquisitionSampleCapacity(enabledProbeCount);
   const analysisAction = ({ 'ac-sweep': 'Run AC sweep', 'dc-sweep': 'Run DC sweep', 'operating-point': 'Measure DC operating point', transient: 'Run transient analysis' } as const)[analysisSettings.type];
   const resultName = (result: SimulationPayload) => result.analysis === 'ac' ? 'AC frequency response' : result.analysis === 'dc-sweep' ? 'DC transfer curve' : result.analysis === 'dc' ? 'DC operating point' : 'Time capture';
   const normalizeNode = (name: string) => name.toLowerCase().replace(/^∠?v\((.*)\)$/, '$1').replace(/^node\s+/, 'node');
@@ -594,7 +597,8 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   function requestFftCapture(request: CaptureRequest) {
     setFftLength(request.fftLength); setInstrumentView('spectrum');
     setStatus(request.reason);
-    recordWithSettings({ duration: request.recordDuration ?? Number(duration), samples: Math.min(131072, request.recordDuration !== undefined ? request.minimumSamples : Math.max(Number(samples), request.minimumSamples)), settleDuration: request.settleDuration });
+    const requestedSamples = request.recordDuration === undefined ? Math.max(Number(samples), request.minimumSamples) : request.minimumSamples;
+    recordWithSettings({ duration: request.recordDuration ?? Number(duration), samples: Math.min(MAX_ACQUISITION_SAMPLES, requestedSamples), settleDuration: request.settleDuration });
   }
   useEffect(() => { captureRef.current = () => { void capture(); }; });
   useEffect(() => {
@@ -671,8 +675,9 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     <div className={styles.recordControls}>
       <label>Duration (s)<input aria-label="Capture duration in seconds" disabled={live || capturing || spiceRunning} type="number" min="0.000000001" max="10" step="any" value={duration} onChange={event => setDuration(event.target.value)}/></label>
       <label>Samples / probe<select aria-label="Capture target samples" disabled={live || capturing || spiceRunning} value={samples} onChange={event => setSamples(event.target.value)}>{[...new Set([...ACQUISITION_SAMPLE_OPTIONS, Number(samples)])].sort((a,b)=>a-b).map(count=><option key={count} value={count}>{count.toLocaleString('en-US')}</option>)}</select></label>
-      <button type="button" disabled={!ready || live || capturing || spiceRunning || Number(duration) + (analysisSettings.settleDuration ?? 0) >= 10 || (resultSource==='spice' && (!spiceLinked || displayedPayload?.analysis !== 'transient'))} title={resultSource==='spice' && !spiceLinked ? 'Edit the duration in your separate solver source to extend that run.' : 'Acquire twice the duration with the same engine'} onClick={() => recordWithSettings({duration: Math.min(10-(analysisSettings.settleDuration??0),Number(duration)*2),samples:Math.min(131072,Number(samples)*2)})}>2× longer</button>
-      <small>{resultSource==='spice' && !spiceLinked ? 'Separate deck: edit its run duration and sample interval in Advanced solver source.' : `${probes.filter(probe=>probe.enabled).length} enabled probes · ${formatEngineering(Number(duration),'s')} record · all instruments share the same samples.`}</small>
+      <button type="button" disabled={!ready || live || capturing || spiceRunning || Number(duration) + (analysisSettings.settleDuration ?? 0) >= 10 || (resultSource==='spice' && (!spiceLinked || displayedPayload?.analysis !== 'transient'))} title={resultSource==='spice' && !spiceLinked ? 'Edit the duration in your separate solver source to extend that run.' : 'Acquire a longer record with the same engine'} onClick={() => recordWithSettings({duration: Math.min(10-(analysisSettings.settleDuration??0),Number(duration)*2),samples:Math.min(MAX_ACQUISITION_SAMPLES,Number(samples)*2)})}>2× longer</button>
+      <small>{resultSource==='spice' && !spiceLinked ? 'Edit the separate deck’s duration and sample interval in Advanced solver source.' : `${enabledProbeCount} enabled probes · ${formatEngineering(Number(duration),'s')} record`}</small>
+      {resultSource === 'circuit' && enabledProbeCount > 0 && Number(samples) > captureCapacity && <small>With {enabledProbeCount} probes, capture can store up to {captureCapacity.toLocaleString()} samples per probe.</small>}
     </div>
     <div className={styles.captureBar}>
       <button type="button" className={styles.liveButton} aria-pressed={live} disabled={!ready || capturing || spiceRunning || !probes.some((probe) => probe.enabled)} onClick={() => { if (live) stopLive(); else startLive(); }}>{live ? 'Freeze measurements' : 'Start live measurements'}</button>

@@ -7,16 +7,16 @@ import { repeatPwlPoints, stimulusPoints } from '../lib/native-stimulus';
 import { SIMULATOR_NETLIST_LIMITS } from '../lib/simulator-netlist-policy';
 import type { SimulatorWorkerMessage, SimulatorWorkerRequest } from '../lib/simulator-contract';
 
-test('the actual worker retains a complete 65,536-target bitstream record from the native graph', { timeout: 15_000 }, async () => {
+test('the actual worker retains a complete 262,144-target bitstream record from the native graph', { timeout: 15_000 }, async () => {
   function element(type: string, nodes: number[], attrs: string, label = '') {
     return { getType: () => type, getNodeId: (index: number) => nodes[index], getPostCount: () => nodes.length, getPostX: () => 0, getPostY: () => 0, getLabelName: () => label, exportElement: () => `<component ${attrs}/>` } as unknown as CircuitJsElement;
   }
   const points = stimulusPoints({ type: 'bitstream', bits: '0101', bitPeriodS: .001, low: 0, high: 5, riseS: 1e-6 }, .004);
   const elements = [element('VoltageElm', [0, 1], `wf="0" maxv="5" pwl="${points.flatMap(point => [point.timeS, point.value]).join(' ')}"`), element('ResistorElm', [1, 2], 'r="1000"'), element('ResistorElm', [2, 0], 'r="1000"'), element('LabeledNodeElm', [2], '', 'out')];
   const api = { getElements: () => elements, getStopMessage: () => null, setSourceWaveform: () => null } as unknown as CircuitJsApi;
-  const settings = { type: 'transient', duration: .004, samples: 65_536, startHz: 10, stopHz: 1e5, dcStart: 0, dcStop: 5, dcStep: .1 } as const;
+  const settings = { type: 'transient', duration: .004, samples: 262_144, startHz: 10, stopHz: 1e5, dcStart: 0, dcStop: 5, dcStep: .1 } as const;
   const { deck } = circuitJsAnalysis(api, settings);
-  assert.throws(() => circuitJsAnalysis(api, { ...settings, samples: 131_073 }), /transient samples/);
+  assert.throws(() => circuitJsAnalysis(api, { ...settings, samples: 262_145 }), /transient samples/);
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'self');
   let readyResolve: (message: SimulatorWorkerMessage) => void = () => {};
   let resultResolve: (message: SimulatorWorkerMessage) => void = () => {};
@@ -34,7 +34,7 @@ test('the actual worker retains a complete 65,536-target bitstream record from t
     if (message.type !== 'result') throw Error('Missing worker result');
     assert.equal(message.ok, true, !message.ok ? message.error : '');
     const { x, traces } = message.payload;
-    assert.ok(x.length >= 65_536 && x.length <= SIMULATOR_NETLIST_LIMITS.adaptiveOutputPoints, `Actual record: ${x.length}`);
+    assert.ok(x.length > settings.samples && x.length <= SIMULATOR_NETLIST_LIMITS.adaptiveTransientOutputPoints, `Actual record with adaptive headroom: ${x.length}`);
     assert.equal(x.at(-1), .004);
     assert.equal(traces.length, 1);
     assert.equal(traces[0].values.length, x.length);
@@ -42,7 +42,7 @@ test('the actual worker retains a complete 65,536-target bitstream record from t
       const index = x.findIndex(time => time >= at);
       assert.ok(Math.abs(traces[0].values[index] - expected) < 1e-7, `Output at ${at}`);
     }
-    console.log(`65,536-target worker capture preserved all ${x.length} actual samples in ${message.payload.runtimeMs.toFixed(0)} ms.`);
+    console.log(`262,144-target worker capture preserved all ${x.length} actual samples in ${message.payload.runtimeMs.toFixed(0)} ms.`);
   } finally {
     if (previous) Object.defineProperty(globalThis, 'self', previous); else Reflect.deleteProperty(globalThis, 'self');
   }

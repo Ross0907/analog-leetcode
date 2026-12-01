@@ -45,7 +45,8 @@ test("invalid sample dimensions, nonfinite values and backwards time are rejecte
 });
 
 test("adaptive records and all raw vector values share explicit memory bounds", () => {
-  assert.throws(() => normalizeNgspiceResult(real([], SIMULATOR_NETLIST_LIMITS.adaptiveOutputPoints + 1), ".tran 1u 1m", [], [], 0), /adaptive record limit/);
+  assert.throws(() => normalizeNgspiceResult(real([], SIMULATOR_NETLIST_LIMITS.adaptiveTransientOutputPoints + 1), ".tran 1u 1m", [], [], 0), /adaptive record limit/);
+  assert.throws(() => normalizeNgspiceResult(real([], SIMULATOR_NETLIST_LIMITS.adaptiveOutputPoints + 1), ".dc V1 0 1 1u", [], [], 0), /adaptive record limit/);
   // Shared sparse fixtures verify accounting without allocating a huge result.
   const values = new Array<number>(SIMULATOR_NETLIST_LIMITS.adaptiveOutputPoints);
   const overBudget = real(Array.from({ length: 33 }, (_, i) => ({ name: `v(n${i})`, type: "voltage", values })), values.length);

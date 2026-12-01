@@ -1,4 +1,4 @@
-import { inspectFftSampling, prepareFftRecord } from './fft-sampling';
+import { inspectFftSampling, maximumFftDepth, prepareFftRecord } from './fft-sampling';
 import { computeSpectrum, FFT_WINDOW_COEFFICIENTS, measureWaveform, type Spectrum, type WindowFunction } from './waveform-analysis';
 import type { Trace } from './simulator-contract';
 
@@ -43,11 +43,12 @@ export function automaticFftCapture(time: number[], traces: Trace[], maximumDura
   const frequencies = repetitions.filter((frequency): frequency is number => frequency !== null);
   const fundamental = frequencies.length ? Math.min(...frequencies) : null;
   const sampleRate = Math.max(...spectra.map((spectrum, index) => acquisitionSampleRate(spectrum, repetitions[index])));
-  const fftLength = 2 ** Math.floor(Math.log2(Math.min(131072, Math.floor(2097152 / (traces.length + 1)))));
-  // Keep headroom above measured components without demanding more bandwidth
-  // than the preview already demonstrated.
+  const fftLength = maximumFftDepth(traces.length);
+  // Use the additional depth to sample a useful window at a higher rate.
+  // Extending the window at the previous rate would leave Nyquist unchanged.
+  const bandwidthDepth = Math.min(fftLength, 131_072);
   const settleDuration = Math.min(2, maximumDuration / 4, fundamental ? Math.max(sampling.duration, 20 / fundamental) : 0);
-  const limit = Math.min(maximumDuration - settleDuration, fftLength / sampleRate);
+  const limit = Math.min(maximumDuration - settleDuration, bandwidthDepth / sampleRate);
   const recordDuration = fundamental && limit * fundamental >= 2 ? Math.floor(limit * fundamental) / fundamental : limit;
   if (!(recordDuration > 0)) return null;
   return {

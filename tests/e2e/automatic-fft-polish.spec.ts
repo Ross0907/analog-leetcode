@@ -9,8 +9,11 @@ for (const engine of ['native', 'ngspice']) test(`${engine} FFT automatically ca
  await expect(work.getByRole('region',{name:'Oscilloscope',exact:true})).toBeVisible({timeout:60000});
  if(engine==='ngspice'){await work.getByLabel('Schematic analysis type',{exact:true}).selectOption('transient');await work.getByRole('button',{name:'Run transient analysis',exact:true}).click();await expect(work.getByRole('button',{name:'SPICE response',exact:true})).toHaveAttribute('aria-pressed','true',{timeout:60000});}
  await work.getByRole('button',{name:'Spectrum',exact:true}).click();const fft=work.getByRole('region',{name:'Spectrum analyzer',exact:true});
- await expect(fft).toHaveAttribute('data-fft-used','131072',{timeout:60000});await expect(fft.getByLabel('FFT capture quality')).toBeEnabled({timeout:60000});
- expect(Number(await fft.getAttribute('data-bin-width'))).toBeLessThan(2);
+ await expect(fft).toHaveAttribute('data-fft-used','262144',{timeout:60000});await expect(fft.getByLabel('FFT capture quality')).toBeEnabled({timeout:60000});
+ await expect(fft.getByRole('combobox',{name:'FFT samples',exact:true})).toHaveValue('262144');
+ const autoSampleRate = Number(await fft.getAttribute('data-fft-used')) * Number(await fft.getAttribute('data-bin-width'));
+ expect(autoSampleRate).toBeGreaterThan(128_000);
+ expect(autoSampleRate).toBeLessThan(140_000);
  await fft.getByRole('combobox',{name:'Channel',exact:true}).selectOption({label:'V(out)'});
  await expect(fft.getByLabel('Detected FFT peaks')).toContainText('1 kHz');
  await fft.getByLabel('Detected FFT peaks').getByRole('button').first().click();
@@ -24,6 +27,9 @@ for (const engine of ['native', 'ngspice']) test(`${engine} FFT automatically ca
  await expect.poll(async () => Number(await fft.getAttribute('data-detail-step'))).toBeCloseTo(binWidth / 8, 9);
  const span = async () => Number(await plot.getAttribute('data-x-max')) - Number(await plot.getAttribute('data-x-min'));
  expect(await span()).toBeLessThan(33 * binWidth);
+ const fittedDbSpan = Number(await plot.getAttribute('data-y-max')) - Number(await plot.getAttribute('data-y-min'));
+ expect(fittedDbSpan).toBeLessThanOrEqual(92.001);
+ await plot.screenshot({path:test.info().outputPath('fft-default-peak.png')});
  await fft.getByLabel('Spectrum frequency range', { exact: true }).selectOption('full');
  await expect(fft).not.toHaveAttribute('data-detail-step', /.+/);
  await expect(fft).toHaveAttribute('data-bin-width', measuredSpacing);

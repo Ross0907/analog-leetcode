@@ -160,3 +160,17 @@ test('weighted DC removal preserves an off-bin peak and leaves a constant record
   assert.ok(constant.amplitudes.every(amplitude => amplitude === 0));
   assert.equal(computeSpectrum(time, time.map(() => 1.8), { ...settings, removeDc: false }).displayPeakFrequency, null);
 });
+
+test('doubling acquired samples over the same interval moves a real component inside Nyquist', () => {
+  const frequency = 95_000;
+  for (const length of [131_072, 262_144]) {
+    const time = Array.from({ length }, (_, sample) => sample / length);
+    const values = time.map(t => .25 * Math.sin(2 * Math.PI * frequency * t));
+    const spectrum = computeSpectrum(time, values, { length, window: 'hann', removeDc: true });
+    const expected = length === 131_072 ? length - frequency : frequency;
+    assert.equal(spectrum.length, length);
+    assert.equal(spectrum.binWidth, 1, 'The physical duration still determines the bin spacing');
+    assert.equal(spectrum.displayPeakFrequency, expected);
+    assert.ok(Math.abs(spectrum.amplitudes[expected]! - .25) < 1e-9);
+  }
+});
