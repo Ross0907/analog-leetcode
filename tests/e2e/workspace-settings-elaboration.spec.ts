@@ -22,21 +22,33 @@ test('Settings persist and plotted limits, X zoom and click reset agree',async({
 
 test('HDL shows real PWM comparator, multiplexer and bus routes',async({page})=>{
   test.setTimeout(150_000);
+  await page.addInitScript(()=>localStorage.setItem('anacode-theme','dark'));
   await page.goto('/hdl/pwm-dac',{waitUntil:'domcontentloaded'});
   await expect(page.getByRole('button',{name:'Run',exact:true})).toBeEnabled({timeout:45000});
   const editor=page.getByRole('textbox',{name:'Design source',exact:true});
-  await editor.fill("module top_module(input [0:3] phase, input [7:4] duty, output pwm); assign pwm = phase < duty ? 1'b1 : 1'b0; endmodule");
+  await editor.fill(`
+    module top_module(input [0:3] phase, input [7:4] duty, input hi, lo, output pwm, selected);
+      wire less = phase < duty;
+      assign pwm = less ? 1'b1 : 1'b0;
+      assign selected = less ? hi : lo;
+    endmodule
+  `);
   await page.getByRole('tab',{name:'Schematic',exact:true}).click();
   const schematic=page.getByRole('region',{name:'Elaborated schematic',exact:true});
   await schematic.getByRole('button',{name:'Elaborate design',exact:true}).click();
   await expect(schematic.getByRole('status')).toContainText('Elaborated with Yosys',{timeout:60000});
-  await expect(schematic.locator('.react-flow__node')).toHaveCount(7);
-  await expect(schematic.locator('.react-flow__edge')).toHaveCount(6);
-  await expect(schematic.locator('[data-symbol="operator"]')).toContainText('Less than');
-  await expect(schematic.locator('[data-symbol="mux"]')).toContainText('Multiplexer');
-  await expect(schematic.locator('[data-symbol="input"]').first()).toContainText('phase [0:3]');
-  await expect(schematic.locator('[data-symbol="input"]').last()).toContainText('duty [7:4]');
-  await expect(schematic.locator('.react-flow__edge-text')).toHaveText(['4','4']);
+  await expect(schematic.locator('.react-flow__node')).toHaveCount(8);
+  await expect(schematic.locator('.react-flow__edge')).toHaveCount(7);
+  const comparator=schematic.locator('[data-primitive="RTL_LT"]');
+  await expect(comparator.locator('circle[data-geometry="body"]')).toHaveAttribute('r','20');
+  const mux=schematic.locator('[data-primitive="RTL_MUX"]');
+  await expect(mux.locator('[data-geometry="body"]')).toHaveAttribute('d','M0 -30L40 -15V15L0 30Z');
+  await expect(mux.locator('[data-pin="in:S"]')).toHaveCount(1);
+  await expect(schematic.locator('[data-symbol="input"]').filter({hasText:'phase[0:3]'}).locator('[data-geometry="body"]'))
+    .toHaveAttribute('d','M0 -7H14L21 0L14 7H0Z');
+  await expect(schematic.locator('[data-symbol="input"]').filter({hasText:'duty[7:4]'})).toHaveCount(1);
+  await expect(schematic.locator('[data-symbol="constant"]')).toHaveCount(0);
+  expect(await schematic.locator('.react-flow').evaluate(element=>getComputedStyle(element.parentElement!).backgroundColor)).toBe('rgb(33, 34, 43)');
   await expect(schematic.getByRole('navigation',{name:'Schematic hierarchy'})).toContainText('top_module');
   const phaseWire=schematic.getByLabel('phase[0:3], 4 bits',{exact:true}).locator('path.react-flow__edge-path');
   const phaseOffset=await phaseWire.evaluate((wire:SVGPathElement)=>{
@@ -69,11 +81,13 @@ test('HDL follows instance paths through real parameterized nested modules',asyn
     module stage #(parameter B=2) (input [B-1:0] a, output y);
       logic_core gate_unit(a[0], a[1], y);
     endmodule
-    module top_module(input [3:0] a, input clk, output reg y);
+    module top_module(input [3:0] a, input clk, rst_n, output reg [3:0] y);
       wire left, right;
       stage #(.B(2)) left_stage(a[1:0], left);
       stage #(.B(2)) right_stage(a[3:2], right);
-      always @(posedge clk) y <= left | right;
+      always @(posedge clk or negedge rst_n)
+        if (!rst_n) y <= 4'b0;
+        else y <= {a[3:1], left | right};
     endmodule
   `);
   await page.getByRole('tab',{name:'Schematic',exact:true}).click();
@@ -81,7 +95,11 @@ test('HDL follows instance paths through real parameterized nested modules',asyn
   const hierarchy=schematic.getByRole('navigation',{name:'Schematic hierarchy'});
   await schematic.getByRole('button',{name:'Elaborate design',exact:true}).click();
   await expect(schematic.getByRole('status')).toContainText('Elaborated with Yosys',{timeout:60000});
-  await expect(schematic.locator('[data-symbol="register"]')).toContainText('Register');
+  const register=schematic.locator('[data-primitive="RTL_REG_ASYNC"]');
+  await expect(register.locator('rect[data-geometry="body"]')).toHaveAttribute('width','60');
+  await expect(register.locator('[data-register-plate]')).toHaveCount(3);
+  await expect(register.locator('[data-pin="in:ARST"] + circle')).toHaveAttribute('r','3');
+  await expect(register).toContainText('CLR');
   await expect(schematic.locator('[data-symbol="or"]')).toBeVisible();
   await expect(schematic.locator('[data-symbol="module"]')).toHaveCount(2);
   await expect(schematic.locator('[data-net-junction]')).toHaveCount(0);
@@ -92,7 +110,8 @@ test('HDL follows instance paths through real parameterized nested modules',asyn
   await expect(schematic.locator('[data-symbol="xor"]')).toBeVisible();
   await expect(schematic.locator('[data-symbol="and"]')).toBeVisible();
   await expect(schematic.locator('[data-net-junction]')).toHaveCount(2);
-  const bubble=schematic.locator('[data-symbol="not"] circle');
+  const bubble=schematic.locator('[data-symbol="not"] circle[data-inversion]');
+  await expect(bubble).toHaveAttribute('r','4');
   await expect(bubble).toBeVisible();
   const bypass=schematic.getByLabel('both, 1 bit',{exact:true}).locator('path.react-flow__edge-path');
   await expect.poll(()=>bypass.evaluate((wire:SVGPathElement)=>{

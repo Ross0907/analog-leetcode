@@ -13,8 +13,8 @@
     },
     {
       "path": "elaborate.worker.js",
-      "bytes": 2194,
-      "sha256": "4ab75cf3211c3de52ed71049ddb01358db18f734a99718bfaa10584dfafc0ffc"
+      "bytes": 2239,
+      "sha256": "609ba57bbcc8c2f145864c5a6e443e94e07829ee8bb1250b275dd69cf56ded9f"
     },
     {
       "path": "icarus/LICENSE",

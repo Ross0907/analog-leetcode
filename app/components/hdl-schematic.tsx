@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ReactFlow, Background, BaseEdge, Controls, Handle, Position, getSmoothStepPath, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react';
+import { ReactFlow, BaseEdge, Controls, Handle, Position, getSmoothStepPath, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react';
 import { createSmartEdge, SmartEdgeProvider } from '@tisoap/react-flow-smart-edge';
 import { ChevronRight, CircuitBoard, Plus } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
-import { netlistGraph, schematicPinY, yosysModuleLabel, type SchematicNodeData, type YosysNetlist } from '../../lib/hdl-netlist';
+import { netlistGraph, schematicPinX, schematicPinY, yosysModuleLabel, type SchematicNodeData, type YosysNetlist } from '../../lib/hdl-netlist';
 import styles from './hdl-schematic.module.css';
 
 type View = { name: string; type: string };
@@ -14,85 +14,146 @@ type RenderEdge = Edge<ReturnType<typeof netlistGraph>['edges'][number]['data']>
 type Elaborated = { netlist: YosysNetlist; source: string; top: string; revision: number };
 
 function Device({ data }: NodeProps<RenderNode>) {
-  const { shape, caption, glyph, inverted, negativeClock, label, kind, width, height, inputs, outputs, openInstance } = data;
+  const { shape, body, stack, primitive, instance, caption, glyph, inverted, label, kind, width, height, inputs, outputs, openInstance } = data;
   const port = shape === 'input' || shape === 'output' || shape === 'inout';
-  const box = shape === 'module' || shape === 'cell' || shape === 'register' || shape === 'latch';
-  const select = shape === 'mux' ? inputs.find(pin => pin.name === 'S') : undefined;
-  const left = inputs.filter(pin => pin !== select);
-  const cx = width / 2;
-  const cy = height / 2;
-  const leftY = (index: number) => schematicPinY(data, index, left.length, 'input');
-  const rightY = (index: number) => schematicPinY(data, index, outputs.length, 'output');
-  const boxPath = `M${15 - cx} ${1 - cy}H${cx - 15}V${cy - 1}H${15 - cx}Z`;
-  const body = {
-    and: 'M-19 -15H0A15 15 0 0 1 0 15H-19Z',
-    or: 'M-20 -15C-2 -15 10 -11 19 0C10 11 -2 15 -20 15Q-7 0 -20 -15Z',
-    xor: 'M-18 -15C-2 -15 10 -11 19 0C10 11 -2 15 -18 15Q-5 0 -18 -15Z',
-    not: 'M-17 -15L19 0L-17 15Z',
-    buffer: 'M-17 -15L19 0L-17 15Z',
-    operator: 'M-21 -16H-4L21 0L-4 16H-21Z',
-    mux: 'M-19 -17L18 -8V8L-19 17Z',
-    register: boxPath,
-    latch: boxPath,
-    module: boxPath,
-    cell: boxPath,
-    input: `M${4 - cx} -10H${cx - 19}L${cx - 9} 0L${cx - 19} 10H${4 - cx}Z`,
-    output: `M${9 - cx} -10H${cx - 14}L${cx - 4} 0L${cx - 14} 10H${9 - cx}Z`,
-    inout: `M${4 - cx} 0L${14 - cx} -10H${cx - 19}L${cx - 9} 0L${cx - 19} 10H${14 - cx}Z`,
-    constant: 'M-17 0L-9 -9H9L17 0L9 9H-9Z',
-  }[shape];
-  const bubbleX = shape === 'and' ? 18 : 22;
-  const clock = (name: string) => shape === 'register' && /^(CLK|C)$/.test(name);
+  const boxed = shape === 'module' || shape === 'cell' || shape === 'register' || shape === 'latch';
+  const left = inputs.filter(pin => pin.side === 'left' || pin.side === 'right');
+  const top = inputs.filter(pin => pin.side === 'top');
+  const bottom = inputs.filter(pin => pin.side === 'bottom');
+  const bx = body.x;
+  const br = bx + body.width;
+  const by = body.y;
+  const bb = by + body.height;
+  const cx = bx + body.width / 2;
+  const cy = by + body.height / 2;
+  const outerLeft = port ? 0 : bx - 10;
+  const outerRight = port || shape === 'constant' ? width : br + 10;
+  const bottomContact = shape === 'mux' ? bb : bb + 10;
+  const orBack = 'A19.5714 19.5714 0 0 1';
+  const orFront = 'A32.596 32.596 0 0 0';
+  const gatePath = {
+    and: 'M0 -15H25A15 15 0 0 1 25 15H0Z',
+    or: `M0 -15${orBack}0 15H15${orFront}40 0${orFront}15 -15Z`,
+    xor: `M5 -15${orBack}5 15H15${orFront}40 0${orFront}15 -15Z`,
+    not: 'M0 -12L30 0L0 12Z',
+    buffer: 'M0 -12L40 0L0 12Z',
+    mux: 'M0 -30L40 -15V15L0 30Z',
+  }[shape as 'and' | 'or' | 'xor' | 'not' | 'buffer' | 'mux'];
+  const bubbleX = bx + (shape === 'not' ? 34 : 44);
+  const terminal = inputs[0] ?? outputs[0];
+  const terminalText = label + (terminal?.range ?? '');
+  const elide = (value: string, limit = 40) => value.length > limit ? value.slice(0, limit - 1) + '…' : value;
+  const pinLabel = (pin: SchematicNodeData['inputs'][number]) => pin.label + (shape === 'register' || shape === 'latch' ? '' : pin.range);
 
-  return <div className={styles.device} style={{ width, height }} data-symbol={shape} title={`${caption || kind} · ${label}${kind.startsWith('$') ? ` · ${kind}` : ''}`}>
+  return <div className={styles.device} style={{ width, height }} data-symbol={shape} data-primitive={primitive} title={`${caption || kind} · ${instance ?? label}`}>
     <svg className={styles.symbol} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-      {left.map((pin, index) => <path key={pin.name} data-bus={pin.width > 1} data-pin={`in:${pin.name}`} className={styles.lead} d={shape === 'inout' ? `M${width - 19} ${leftY(index)}H${width + 2}` : `M-2 ${leftY(index)}H${cx}`} />)}
-      {outputs.map((pin, index) => <path key={pin.name} data-bus={pin.width > 1} data-pin={`out:${pin.name}`} className={styles.lead} d={`M${port ? width - 19 : inverted ? cx + bubbleX : cx} ${rightY(index)}H${width + 2}`} />)}
-      {select && <path className={styles.lead} data-pin="in:S" d={`M${cx} ${cy + 10}V${height + 2}`} data-bus={select.width > 1} />}
-      <g transform={`translate(${cx} ${cy})`}>
-        <path d={body} className={styles.body} />
-        {shape === 'xor' && <path d="M-24 -15Q-11 0 -24 15" className={styles.detail} />}
-        {inverted && <circle cx={bubbleX} cy="0" r="3" className={styles.body} />}
-      </g>
-      {left.map((pin, index) => clock(pin.name) && <g key={pin.name}>
-        <path d={`M15 ${leftY(index) - 4}L21 ${leftY(index)}L15 ${leftY(index) + 4}`} className={styles.detail} />
-        {negativeClock && <circle cx="12" cy={leftY(index)} r="3" className={styles.body} />}
-      </g>)}
+      {port ? <>
+        <path data-geometry="body" className={styles.port} data-bus={terminal.width > 1} transform={`translate(${bx} ${cy})`}
+          d={shape === 'inout' ? 'M0 0L4 -7H17L21 0L17 7H4Z' : 'M0 -7H14L21 0L14 7H0Z'} />
+        <text x={shape === 'output' ? br + 4 : bx - 4} y={cy} dy="4.4" textAnchor={shape === 'output' ? 'start' : 'end'}>{elide(terminalText, 26)}</text>
+      </> : shape === 'constant' ? <>
+        <path data-geometry="body" className={styles.detail} d={label === '0' ? `M${cx - 8} ${cy - 4}H${cx + 8}M${cx} ${cy - 4}V${cy}` : `M${cx} ${cy + 4}V${cy - 4}l-4 4m4 -4l4 4`} />
+        {label !== '0' && label !== '1' && <text x={cx} y={cy - 4} textAnchor="middle">{label}</text>}
+      </> : <>
+        {boxed && <>
+          {Array.from({ length: stack / 4 }, (_, index) => stack - 4 * index).map(offset =>
+            <rect key={offset} x={bx + offset} y={by + offset} width={body.width} height={body.height}
+              className={styles.body} data-register-plate={offset} style={{ fill: `color-mix(in srgb, var(--hdl-fill) ${100 - offset * 3}%, black)` }} />)}
+          <rect data-geometry="body" x={bx} y={by} width={body.width} height={body.height} className={styles.body} />
+        </>}
+        {shape === 'operator' && <circle data-geometry="body" className={styles.body} cx={cx} cy={cy} r="20" />}
+        {gatePath && <g transform={`translate(${bx} ${cy})`}>
+          <path data-geometry="body" d={gatePath} className={styles.body} />
+          {shape === 'xor' && <path d={`M0 -15${orBack}0 15`} className={styles.detail} />}
+        </g>}
+        {inverted && <circle data-inversion className={styles.bubble} cx={bubbleX} cy={cy} r="4" />}
+        {glyph && <text className={styles.glyph} x={cx} y={cy} dy="4.4" textAnchor="middle">{glyph}</text>}
+        {instance && <text x={boxed || shape === 'mux' ? cx : bx + 2} y={by - 3.6}
+          textAnchor={boxed || shape === 'mux' ? 'middle' : 'start'}>{elide(instance)}</text>}
+        <text x={boxed ? cx : shape === 'mux' ? cx + 4 : bx + 2}
+          y={bb + stack + (shape === 'mux' ? 3.6 : 11.6)}
+          textAnchor={boxed ? 'middle' : 'start'}>{elide(primitive || caption)}</text>
+      </>}
+      {left.map((pin, index) => {
+        const y = schematicPinY(data, index, left.length, 'input');
+        if (port) {
+          const contactX = shape === 'inout' ? outerRight : outerLeft;
+          return <path key={pin.name} data-pin={`in:${pin.name}`} className={styles.lead} data-bus={pin.width > 1}
+            d={`M${contactX} ${y}h${shape === 'inout' ? -3 : 1}`} />;
+        }
+        const clock = shape === 'register' && pin.label === 'C';
+        const inside = shape === 'module' ? 10 : shape === 'or' || shape === 'xor' ? 4 : 0;
+        const inset = pin.inverted ? -6 : inside;
+        return <g key={pin.name}>
+          <path data-pin={`in:${pin.name}`} className={styles.lead} data-bus={pin.width > 1} d={`M${outerLeft} ${y}H${bx + inset}`} />
+          {shape === 'operator' && <path className={styles.detail} d={`M${bx} ${y}l2 ${y < cy ? 1 : -1}`} />}
+          {clock && <path className={styles.detail} d={`M${bx} ${y + 3}l7 -3l-7 -3`} />}
+          {pin.inverted && <circle className={styles.bubble} cx={bx - 3} cy={y} r="3" />}
+          <text className={styles.pinLabel} x={shape === 'register' || shape === 'latch' ? bx + (clock ? 9 : 2) : bx - 2}
+            y={y} dy={shape === 'register' || shape === 'latch' ? '3.66667' : '-2.33333'}
+            textAnchor={shape === 'register' || shape === 'latch' ? 'start' : 'end'}>{elide(pinLabel(pin), 20)}</text>
+          {shape === 'mux' && left.length === 2 && <text className={styles.muxCondition} x={outerLeft - 8} y={y - 2}
+            textAnchor="end">{index === 0 ? "S=1'b1" : 'S=default'}</text>}
+        </g>;
+      })}
+      {outputs.map((pin, index) => {
+        const y = schematicPinY(data, index, outputs.length, 'output');
+        const start = port ? outerRight - (shape === 'inout' ? 3 : 1) : shape === 'constant' ? cx : inverted ? bubbleX + 4 : br - (shape === 'module' ? 10 : 0);
+        return <g key={pin.name}>
+          <path data-pin={`out:${pin.name}`} className={styles.lead} data-bus={pin.width > 1} d={`M${start} ${y}H${outerRight}`} />
+          {!port && shape !== 'constant' && <text className={styles.pinLabel} x={br + (shape === 'register' || shape === 'latch' ? -2 : 2)}
+            y={y} dy={shape === 'register' || shape === 'latch' ? '3.66667' : '-2.33333'}
+            textAnchor={shape === 'register' || shape === 'latch' ? 'end' : 'start'}>{elide(pinLabel(pin), 20)}</text>}
+        </g>;
+      })}
+      {top.map((pin, index) => {
+        const x = schematicPinX(data, index, top.length);
+        return <g key={pin.name}>
+          <path data-pin={`in:${pin.name}`} className={styles.lead} data-bus={pin.width > 1} d={`M${x} ${by - 10}V${by - (pin.inverted ? 6 : 0)}`} />
+          {pin.inverted && <circle className={styles.bubble} cx={x} cy={by - 3} r="3" />}
+          <text className={styles.pinLabel} x={x - 3} y={by + 10}>{pinLabel(pin)}</text>
+        </g>;
+      })}
+      {bottom.map((pin, index) => {
+        const x = schematicPinX(data, index, bottom.length);
+        const y = shape === 'mux' ? bb - 7.5 : cy;
+        return <g key={pin.name}>
+          <path data-pin={`in:${pin.name}`} className={styles.lead} data-bus={pin.width > 1} d={`M${x} ${y}V${bottomContact}`} />
+          <text className={styles.pinLabel} x={x - 2} y={bottomContact + 8} textAnchor="end">{pinLabel(pin)}</text>
+        </g>;
+      })}
     </svg>
-    {port || shape === 'constant'
-      ? <span className={styles.terminalName}>{label} {caption.startsWith('[') && <span>{caption}</span>}</span>
-      : <><span className={box ? styles.boxCaption : styles.symbolCaption}>{shape === 'module' ? label : caption}</span>{glyph && <strong className={styles.glyph}>{glyph}</strong>}</>}
-    {shape === 'module' && <span className={styles.moduleType}>{caption}</span>}
-    {kind.startsWith('$') && <span className={styles.visuallyHidden}>{kind}</span>}
-    {left.map((pin, index) => <span key={`in:${pin.name}`}>
-      {!port && (box || shape === 'mux' || shape === 'operator') && <span title={pin.name + pin.range} className={styles.inputLabel} style={{ top: leftY(index) }}>{shape === 'mux' && (pin.name === 'A' || pin.name === 'B') ? (pin.name === 'A' ? '0' : '1') : pin.name}{box && pin.range}</span>}
-      <Handle id={`in:${pin.name}`} type="target" className={styles.handle} position={shape === 'inout' ? Position.Right : Position.Left} style={{ top: leftY(index) }} />
-    </span>)}
-    {outputs.map((pin, index) => <span key={`out:${pin.name}`}>
-      {box && <span title={pin.name + pin.range} className={styles.outputLabel} style={{ top: rightY(index) }}>{pin.name}{pin.range}</span>}
-      <Handle id={`out:${pin.name}`} type="source" className={styles.handle} position={Position.Right} style={{ top: rightY(index) }} />
-    </span>)}
-    {select && <><span className={styles.selectLabel} style={{ top: cy + 14 }}>S</span><Handle id="in:S" type="target" className={styles.handle} position={Position.Bottom} style={{ left: cx }} /></>}
-    {openInstance && <button type="button" className={`nodrag nopan ${styles.openInstance}`} onClick={openInstance} aria-label={`Open instance ${label}`} title={`Open instance ${label}`}><Plus size={13} aria-hidden="true" /></button>}
+    {left.map((pin, index) => <Handle key={pin.name} id={`in:${pin.name}`} type="target" className={styles.handle}
+      position={shape === 'inout' ? Position.Right : Position.Left} style={{ top: schematicPinY(data, index, left.length, 'input') }} />)}
+    {outputs.map((pin, index) => <Handle key={pin.name} id={`out:${pin.name}`} type="source" className={styles.handle}
+      position={Position.Right} style={{ top: schematicPinY(data, index, outputs.length, 'output'), right: width - outerRight }} />)}
+    {top.map((pin, index) => <Handle key={pin.name} id={`in:${pin.name}`} type="target" position={Position.Top} className={styles.handle}
+      style={{ left: schematicPinX(data, index, top.length), top: by - 10 }} />)}
+    {bottom.map((pin, index) => <Handle key={pin.name} id={`in:${pin.name}`} type="target" position={Position.Bottom} className={styles.handle}
+      style={{ left: schematicPinX(data, index, bottom.length), bottom: height - bottomContact }} />)}
+    {openInstance && <button type="button" className={`nodrag nopan ${styles.openInstance}`} style={{ left: bx + 3, top: by + 3 }}
+      onClick={openInstance} aria-label={`Open instance ${label}`} title={`Open instance ${label}`}><Plus size={14} strokeWidth={2.6} aria-hidden="true" /></button>}
   </div>;
 }
 
 const nodeTypes = { device: Device };
 function ChannelWire({ data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, ...edge }: EdgeProps<RenderEdge>) {
   const channel = data?.channel;
-  const [path, labelX, labelY] = getSmoothStepPath({
+  const [path] = getSmoothStepPath({
     sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
-    centerX: channel?.x, offset: 0, borderRadius: channel?.shared ? 0 : 4,
+    centerX: channel?.x, offset: 0, borderRadius: 0,
   });
   return <>
-    <BaseEdge path={path} style={edge.style} interactionWidth={edge.interactionWidth}
-      label={edge.label} labelX={labelX} labelY={labelY} labelStyle={edge.labelStyle}
-      labelBgStyle={edge.labelBgStyle} labelBgPadding={edge.labelBgPadding} labelBgBorderRadius={edge.labelBgBorderRadius} />
-    {channel?.junctions.map(y => <circle key={y} data-net-junction cx={channel.x} cy={y} r={2.7} fill={edge.style?.stroke} pointerEvents="none" aria-hidden="true" />)}
+    <BaseEdge path={path} style={edge.style} interactionWidth={edge.interactionWidth} />
+    {channel?.junctions.map(y => {
+      const size = data && data.width > 1 ? 7 : 5;
+      return <rect key={y} data-net-junction x={channel.x - size / 2} y={y - size / 2}
+        width={size} height={size} fill={edge.style?.stroke} pointerEvents="none" aria-hidden="true" />;
+    })}
   </>;
 }
 
-const edgeTypes = { channelWire: ChannelWire, schematicWire: createSmartEdge('smoothstep', { hops: { radius: 4, borderRadius: 4 } }) };
+const edgeTypes = { channelWire: ChannelWire, schematicWire: createSmartEdge('smoothstep', { borderRadius: 0 }) };
 const routing = { gridRatio: 8, nodePadding: 12, routeOnlyWhenBlocked: false };
 const fitViewOptions = { padding: 0.16, maxZoom: 1.2 };
 
@@ -199,15 +260,15 @@ export function HdlSchematic({ design }: { design: string }) {
     const bits = `${edge.data.width} ${edge.data.width === 1 ? 'bit' : 'bits'}`;
     return {
       ...edge,
+      label: undefined,
       type: edge.data.channel === undefined ? 'schematicWire' : 'channelWire',
       interactionWidth: 8,
       ariaLabel: `${edge.data.name ?? 'Internal net'}, ${bits}`,
       className: activeNet && !highlighted ? styles.unselectedEdge : undefined,
-      style: { stroke: highlighted ? 'var(--blue)' : 'var(--hdl-net)', strokeWidth: edge.data.width > 1 ? 2.35 : 1.35 },
-      labelStyle: { fill: 'var(--ink)', fontFamily: 'var(--font-geist-mono), monospace', fontSize: 8 },
-      labelBgStyle: { fill: 'var(--hdl-paper)', stroke: 'var(--line-strong)', strokeWidth: 0.7 },
-      labelBgPadding: [3, 1] as [number, number],
-      labelBgBorderRadius: 3,
+      style: {
+        stroke: highlighted ? 'var(--hdl-selected)' : edge.data.width > 1 ? 'var(--hdl-bus)' : 'var(--hdl-net)',
+        strokeWidth: edge.data.width > 1 ? 3 : 1,
+      },
     };
   });
 
@@ -247,7 +308,6 @@ export function HdlSchematic({ design }: { design: string }) {
           onEdgeClick={(_, edge) => setActiveNet(edge.data === activeNet ? undefined : edge.data)}
           onPaneClick={() => setActiveNet(undefined)}
         >
-          <Background color="var(--line-strong)" gap={16} size={1} />
           <Controls showInteractive={false} />
           {activeNet && <div className={styles.netReadout} aria-live="polite">{activeNet.name ?? 'Internal net'} <span>{activeNet.width} {activeNet.width === 1 ? 'bit' : 'bits'}</span></div>}
         </ReactFlow>
