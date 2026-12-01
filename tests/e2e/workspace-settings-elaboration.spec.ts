@@ -39,6 +39,14 @@ test('HDL shows real PWM comparator, multiplexer and bus routes',async({page})=>
   await expect(schematic.locator('.react-flow__edge-text')).toHaveText(['4','4']);
   await expect(schematic.getByRole('navigation',{name:'Schematic hierarchy'})).toContainText('top_module');
   const phaseWire=schematic.getByLabel('phase[0:3], 4 bits',{exact:true}).locator('path.react-flow__edge-path');
+  const phaseOffset=await phaseWire.evaluate((wire:SVGPathElement)=>{
+    const flow=wire.closest('.react-flow')!;
+    const lead=flow.querySelector<SVGPathElement>('[data-symbol="input"] [data-pin="out:phase"]')!;
+    const wireStart=wire.getPointAtLength(0).matrixTransform(wire.getScreenCTM()!);
+    const leadEnd=lead.getPointAtLength(lead.getTotalLength()).matrixTransform(lead.getScreenCTM()!);
+    return Math.hypot(wireStart.x-leadEnd.x,wireStart.y-leadEnd.y);
+  });
+  expect(phaseOffset).toBeLessThan(3);
   const wirePoint=await phaseWire.evaluate((element:SVGPathElement)=>{
     const point=element.getPointAtLength(element.getTotalLength()*.24).matrixTransform(element.getScreenCTM()!);
     return {x:point.x,y:point.y};
@@ -54,7 +62,9 @@ test('HDL follows instance paths through real parameterized nested modules',asyn
   await expect(page.getByRole('button',{name:'Run',exact:true})).toBeEnabled({timeout:45000});
   await page.getByRole('textbox',{name:'Design source',exact:true}).fill(`
     module logic_core(input a,b, output y);
-      assign y = ~(a ^ b);
+      wire parity = a ^ b;
+      wire both = a & b;
+      assign y = ~parity | both;
     endmodule
     module stage #(parameter B=2) (input [B-1:0] a, output y);
       logic_core gate_unit(a[0], a[1], y);
@@ -74,12 +84,25 @@ test('HDL follows instance paths through real parameterized nested modules',asyn
   await expect(schematic.locator('[data-symbol="register"]')).toContainText('Register');
   await expect(schematic.locator('[data-symbol="or"]')).toBeVisible();
   await expect(schematic.locator('[data-symbol="module"]')).toHaveCount(2);
+  await expect(schematic.locator('[data-net-junction]')).toHaveCount(0);
   await schematic.getByRole('button',{name:'Open instance right_stage'}).click();
   await expect(hierarchy.locator('[aria-current]')).toHaveText('right_stage');
   await schematic.getByRole('combobox',{name:'Open schematic instance'}).selectOption('gate_unit');
   await expect(hierarchy.locator('[aria-current]')).toHaveText('gate_unit');
   await expect(schematic.locator('[data-symbol="xor"]')).toBeVisible();
-  await expect(schematic.locator('[data-symbol="not"] circle')).toBeVisible();
+  await expect(schematic.locator('[data-symbol="and"]')).toBeVisible();
+  await expect(schematic.locator('[data-net-junction]')).toHaveCount(2);
+  const bubble=schematic.locator('[data-symbol="not"] circle');
+  await expect(bubble).toBeVisible();
+  const proportions=async()=>bubble.evaluate(element=>{
+    const {width,height}=element.getBoundingClientRect();
+    return {width,ratio:width/height};
+  });
+  const fit=await proportions();
+  expect(fit.ratio).toBeCloseTo(1,2);
+  await schematic.locator('.react-flow__controls-zoomin').click();
+  await expect.poll(async()=>(await proportions()).width).toBeGreaterThan(fit.width);
+  expect((await proportions()).ratio).toBeCloseTo(1,2);
   await page.screenshot({path:test.info().outputPath('elaborated-nested-gates.png')});
   await hierarchy.getByRole('button',{name:'right_stage',exact:true}).click();
   await expect(hierarchy.locator('[aria-current]')).toHaveText('right_stage');

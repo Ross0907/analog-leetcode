@@ -85,10 +85,10 @@
 }
 .netReadout span { color: var(--muted); margin-inline-start: 5px; }
 
-.device { position: relative; font: 10px var(--font-geist-mono), monospace; }
+.device { position: relative; font: 9px/1.2 var(--font-geist-mono), monospace; }
 .symbol { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .body, .detail, .lead { stroke-linecap: round; stroke-linejoin: round; }
-.body { stroke: var(--hdl-symbol); stroke-width: 1.7; fill: var(--hdl-paper); }
+.body { stroke: var(--hdl-symbol); stroke-width: 1.5; fill: var(--hdl-paper); }
 .detail { stroke: var(--hdl-symbol); stroke-width: 1.4; fill: none; }
 .lead { fill: none; stroke: var(--hdl-net); stroke-width: 1.6; }
 .lead[data-bus=true] { stroke-width: 2.55; }
@@ -105,21 +105,21 @@
   white-space: nowrap;
 }
 .terminalName, .symbolCaption, .boxCaption, .moduleType, .glyph { text-align: center; }
-.terminalName { top: 50%; left: 5%; width: 71%; transform: translateY(-50%); font-weight: 650; font-size: 11px; }
-.device[data-symbol=output] .terminalName { left: 20%; width: 69%; }
-.device[data-symbol=constant] .terminalName { left: 13%; width: 63%; }
-.terminalName > span { color: var(--muted); font-size: 10px; }
-.symbolCaption { top: -13px; left: -6%; width: 112%; font-weight: 650; }
+.terminalName { top: 50%; left: 10px; right: 23px; transform: translateY(-50%); font-weight: 600; }
+.device[data-symbol=output] .terminalName { left: 14px; right: 18px; }
+.device[data-symbol=constant] .terminalName { left: 10px; right: 10px; }
+.terminalName > span { color: var(--muted); font-size: 8px; }
+.symbolCaption { top: calc(50% - 27px); inset-inline: 0; font-size: 8px; color: var(--muted); }
 .boxCaption { top: 4%; left: 15%; width: 69%; font-weight: 650; }
 .device[data-symbol=module] .boxCaption { left: 15%; width: 64%; }
-.moduleType { right: 14%; bottom: 4%; left: 14%; color: var(--muted); }
-.glyph { left: 31%; top: 50%; width: 30%; transform: translateY(-50%); font-size: 19px; line-height: 1; }
-.device:is([data-symbol=and], [data-symbol=or], [data-symbol=xor]) .glyph { font-size: 10px; }
-.inputLabel, .outputLabel, .selectLabel { color: var(--muted); font-size: 9px; }
-.inputLabel { left: 16%; max-width: 36%; transform: translateY(-50%); }
-.outputLabel { right: 16%; max-width: 35%; transform: translateY(-50%); }
-.device:is([data-symbol=mux], [data-symbol=operator]) .inputLabel { left: 7%; transform: translateY(-115%); }
-.selectLabel { top: 78%; left: 53%; }
+.moduleType { right: 14%; bottom: 4%; left: 14%; color: var(--muted); font-size: 8px; }
+.glyph { left: calc(50% - 18px); top: 50%; width: 25px; transform: translateY(-50%); font-size: 12px; line-height: 1; }
+.device:is([data-symbol=and], [data-symbol=or], [data-symbol=xor]) .glyph { font-size: 8px; }
+.inputLabel, .outputLabel, .selectLabel { color: var(--muted); font-size: 8px; }
+.inputLabel { left: 24px; max-width: 36%; transform: translateY(-50%); }
+.outputLabel { right: 21px; max-width: 35%; transform: translateY(-50%); }
+.device:is([data-symbol=mux], [data-symbol=operator]) .inputLabel { left: calc(50% - 30px); transform: translateY(-112%); }
+.selectLabel { left: calc(50% + 5px); }
 
 .device .openInstance {
   position: absolute;

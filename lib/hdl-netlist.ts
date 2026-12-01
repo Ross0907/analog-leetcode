@@ -32,7 +32,9 @@ export type SchematicNodeData = Symbol & {
 type Position = { x: number; y: number };
 type SchematicNode = { id: string; type: 'device'; position: Position; data: SchematicNodeData; ariaLabel: string };
 type Endpoint = { id: string; name: string; bits: LogicBit[]; direction: Direction };
-type Connection = { source: string; sourceHandle: string; target: string; targetHandle: string; bits: Set<LogicBit>; lanes: Set<number> };
+type Connection = { source: string; sourceHandle: string; target: string; targetHandle: string; bits: LogicBit[] };
+type WireChannel = { x: number; shared: boolean; junctions: number[] };
+const boxedShapes = new Set<SchematicShape>(['register', 'latch', 'cell', 'module']);
 
 const gates: Record<string, Symbol> = {
   AND: { shape: 'and', caption: 'AND' }, NAND: { shape: 'and', caption: 'NAND', inverted: true },
@@ -93,9 +95,18 @@ function pin(name: string, signal: Signal): Pin {
   return { name, width: signal.bits.length, range: bitRange(signal) };
 }
 
+export function schematicPinY(data: SchematicNodeData, index: number, count: number, side: 'input' | 'output') {
+  const center = data.height / 2;
+  if (data.shape === 'inout') return center + (side === 'input' ? 5 : -5);
+  const boxed = boxedShapes.has(data.shape);
+  const middle = center + (boxed ? 2 : 0);
+  const spread = boxed ? data.height - 36 : 18;
+  return count < 2 ? middle : middle + spread * (index / (count - 1) - 0.5);
+}
+
 function makeNode(id: string, label: string, kind: string, symbol: Symbol, inputs: Pin[], outputs: Pin[], moduleType?: string): SchematicNode {
   const port = ['input', 'output', 'inout'].includes(symbol.shape);
-  const box = ['register', 'latch', 'cell', 'module'].includes(symbol.shape);
+  const box = boxedShapes.has(symbol.shape);
   const width = port ? 118 : symbol.shape === 'constant' ? 55 : box ? 156 : 108;
   const height = port ? 37 : symbol.shape === 'constant' ? 34 : Math.max(60, 24 + Math.max(inputs.length, outputs.length) * 19);
   const ariaLabel = port ? `${kind} ${label}` : moduleType ? `Module instance ${label}, ${symbol.caption}` : `${symbol.caption}, ${kind}`;
@@ -188,24 +199,52 @@ function layoutNodes(nodes: SchematicNode[], edges: Connection[]) {
 }
 
 function wireChannels(nodes: SchematicNode[], connections: Connection[], bands: ReturnType<typeof layoutNodes>) {
-  const shapeById = new Map(nodes.map(node => [node.id, node.data.shape]));
-  const byGap = new Map<number, Connection[]>();
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const byGap = new Map<number, Map<string, Connection[]>>();
   for (const connection of connections) {
     const source = bands.get(connection.source)!;
     const target = bands.get(connection.target)!;
-    const shape = shapeById.get(connection.target);
+    const shape = byId.get(connection.target)!.data.shape;
     if (source.index + 1 !== target.index || shape === 'inout' || (shape === 'mux' && connection.targetHandle === 'in:S')) continue;
-    const wires = byGap.get(source.index) ?? [];
+    const groups = byGap.get(source.index) ?? new Map<string, Connection[]>();
+    const key = JSON.stringify([connection.source, connection.sourceHandle, connection.bits]);
+    const wires = groups.get(key) ?? [];
     wires.push(connection);
-    byGap.set(source.index, wires);
+    groups.set(key, wires);
+    byGap.set(source.index, groups);
   }
 
-  // Give each wire between neighboring columns its own vertical segment in the clear gap.
-  const channels = new Map<Connection, number>();
-  for (const wires of byGap.values()) {
-    const start = bands.get(wires[0].source)!.right;
-    const end = bands.get(wires[0].target)!.left;
-    wires.forEach((wire, index) => channels.set(wire, start + (end - start) * (index + 1) / (wires.length + 1)));
+  function placedPinY(id: string, handle: string, side: 'input' | 'output') {
+    const { position, data } = byId.get(id)!;
+    const pins = side === 'output' ? data.outputs : data.inputs.filter(pin => data.shape !== 'mux' || pin.name !== 'S');
+    const name = handle.slice(side === 'output' ? 4 : 3);
+    return position.y + schematicPinY(data, pins.findIndex(pin => pin.name === name), pins.length, side);
+  }
+
+  const channels = new Map<Connection, WireChannel>();
+  for (const groups of byGap.values()) {
+    const branches = [...groups.values()];
+    const start = bands.get(branches[0][0].source)!.right;
+    const end = bands.get(branches[0][0].target)!.left;
+    branches.forEach((wires, index) => {
+      // A source pin can carry disjoint slices or a reversed bus. Only
+      // exact ordered bit matches share a trunk, including repeated bits.
+      const x = start + (end - start) * (index + 1) / (branches.length + 1);
+      const shared = wires.length > 1;
+      const junctions: number[] = [];
+      if (shared) {
+        const sourceY = placedPinY(wires[0].source, wires[0].sourceHandle, 'output');
+        const targets = new Set(wires.map(wire => placedPinY(wire.target, wire.targetHandle, 'input')));
+        const low = Math.min(sourceY, ...targets);
+        const high = Math.max(sourceY, ...targets);
+        // Intermediate branch rows have two vertical legs. At the source
+        // row a continuation to the right also creates a tee.
+        for (const y of new Set([sourceY, ...targets])) {
+          if ((low < y && y < high) || (y === sourceY && targets.has(y) && low < high)) junctions.push(y);
+        }
+      }
+      wires.forEach((wire, branch) => channels.set(wire, { x, shared, junctions: branch === 0 ? junctions : [] }));
+    });
   }
   return channels;
 }
@@ -251,7 +290,7 @@ export function netlistGraph(module: YosysModule, modules: YosysNetlist['modules
   const grouped = new Map<string, Connection>();
   for (const target of endpoints) {
     if (target.direction === 'output') continue;
-    for (const [lane, bit] of target.bits.entries()) {
+    for (const bit of target.bits) {
       if (typeof bit === 'string' && !drivers.has(bit)) {
         const id = `constant:${bit}`;
         nodes.push(makeNode(id, bit.toUpperCase(), 'constant', { shape: 'constant', caption: 'Logic constant' }, [], [pin('Y', { bits: [bit] })]));
@@ -260,9 +299,8 @@ export function netlistGraph(module: YosysModule, modules: YosysNetlist['modules
       for (const source of drivers.get(bit) ?? []) {
         if (source === target || (source.direction === 'inout' && target.direction === 'inout' && source.id > target.id)) continue;
         const key = JSON.stringify([source.id, source.name, target.id, target.name]);
-        const edge = grouped.get(key) ?? { source: source.id, sourceHandle: `out:${source.name}`, target: target.id, targetHandle: `in:${target.name}`, bits: new Set<LogicBit>(), lanes: new Set<number>() };
-        edge.bits.add(bit);
-        edge.lanes.add(lane);
+        const edge = grouped.get(key) ?? { source: source.id, sourceHandle: `out:${source.name}`, target: target.id, targetHandle: `in:${target.name}`, bits: [] };
+        edge.bits.push(bit);
         grouped.set(key, edge);
         if (grouped.size > 4000) throw Error('This module has too many connections for the browser view.');
       }
@@ -273,10 +311,11 @@ export function netlistGraph(module: YosysModule, modules: YosysNetlist['modules
   const channels = wireChannels(nodes, connections, layoutNodes(nodes, connections));
   const nameOf = signalNames(module);
   const edges = connections.map((connection, index) => {
-    const { bits, lanes, ...edge } = connection;
+    const { bits, ...edge } = connection;
+    const uniqueBits = [...new Set(bits)];
     return {
-      id: `net:${index}`, ...edge, label: lanes.size > 1 ? String(lanes.size) : undefined,
-      data: { bits: [...bits], width: lanes.size, name: nameOf([...bits]), channel: channels.get(connection) },
+      id: `net:${index}`, ...edge, label: bits.length > 1 ? String(bits.length) : undefined,
+      data: { bits: uniqueBits, width: bits.length, name: nameOf(uniqueBits), channel: channels.get(connection) },
     };
   });
   return { nodes, edges };
