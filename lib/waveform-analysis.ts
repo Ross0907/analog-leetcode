@@ -79,13 +79,15 @@ export type Spectrum = {
 };
 
 /** A centered display crop; the full one-sided spectrum remains unchanged. */
-export function centeredSpectrumSpan(spectrum: Spectrum, logarithmic = false) {
-  const peak = spectrum.displayPeakFrequency;
+export function centeredSpectrumSpan(spectrum: Spectrum, logarithmic = false, peak = spectrum.displayPeakFrequency) {
   if (peak === null) return null;
   const nyquist = spectrum.sampleRate / 2;
   if (!(peak > 0 && peak < nyquist)) return null;
-  if (logarithmic) { const ratio = Math.min(2, peak / spectrum.binWidth, nyquist / peak); return ratio > 1 ? { start: peak / ratio, stop: peak * ratio } : null; }
-  const half = Math.min(peak, nyquist - peak, Math.max(peak / 2, spectrum.binWidth * 8));
+  const half = Math.min(peak, nyquist - peak, spectrum.binWidth * 16);
+  if (logarithmic) {
+    const ratio = Math.min(1 + half / peak, peak / spectrum.binWidth, nyquist / peak);
+    return ratio > 1 ? { start: peak / ratio, stop: peak * ratio } : null;
+  }
   return { start: peak - half, stop: peak + half };
 }
 

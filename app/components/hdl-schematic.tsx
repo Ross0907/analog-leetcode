@@ -1,32 +1,259 @@
 "use client";
+
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ReactFlow, Background, Controls, Handle, Position, type NodeProps } from '@xyflow/react';
+import { ReactFlow, Background, BaseEdge, Controls, Handle, Position, getSmoothStepPath, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react';
+import { createSmartEdge, SmartEdgeProvider } from '@tisoap/react-flow-smart-edge';
+import { ChevronRight, CircuitBoard, Plus } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
-import { netlistGraph, type YosysNetlist } from '../../lib/hdl-netlist';
-function Cell({data}:NodeProps) {
-  const cell=data as {label:string;kind:string;inputs:string[];outputs:string[]};
-  return <div style={{width:210,minHeight:Math.max(72,48+Math.max(cell.inputs.length,cell.outputs.length)*24),border:'1px solid var(--amber-dark)',borderRadius:5,background:'var(--surface)',color:'var(--ink)',fontSize:11}}><div style={{padding:8,borderBottom:'1px solid var(--line)',overflow:'hidden',textOverflow:'ellipsis'}} title={cell.label}><strong>{cell.kind}</strong><div style={{fontSize:9,color:'var(--muted)'}}>{cell.label}</div></div>{(['inputs','outputs'] as const).flatMap(side=>cell[side].map((name,index)=><div key={side+name} style={{position:'absolute',top:53+index*24,[side==='inputs'?'left':'right']:9}}>{name}<Handle id={(side==='inputs'?'in:':'out:')+name} type={side==='inputs'?'target':'source'} position={side==='inputs'?Position.Left:Position.Right} style={{[side==='inputs'?'left':'right']:-14,background:'var(--amber-dark)'}}/></div>))}</div>;
+import { netlistGraph, yosysModuleLabel, type SchematicNodeData, type YosysNetlist } from '../../lib/hdl-netlist';
+import styles from './hdl-schematic.module.css';
+
+type View = { name: string; type: string };
+type RenderNode = Node<SchematicNodeData & { openInstance?: () => void }, 'device'>;
+type RenderEdge = Edge<ReturnType<typeof netlistGraph>['edges'][number]['data']>;
+type Elaborated = { netlist: YosysNetlist; source: string; top: string; revision: number };
+
+function evenlySpaced(index: number, count: number, middle = 36, spread = 33) {
+  return middle + (count < 2 ? 0 : spread * (index / (count - 1) - 0.5));
 }
-const nodeTypes={cell:Cell};
-export function HdlSchematic({design}:{design:string}) {
-  const [top,setTop]=useState('top_module'),[selected,setSelected]=useState(''),[result,setResult]=useState<YosysNetlist|null>(null),[source,setSource]=useState(''),[status,setStatus]=useState('Elaborate the design to inspect its actual logic and hierarchy.'),[busy,setBusy]=useState(false),[log,setLog]=useState('');
-  const workerRef=useRef<Worker|null>(null),timerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
-  useEffect(()=>()=>{workerRef.current?.terminate();if(timerRef.current)clearTimeout(timerRef.current);},[]);
-  function stop(){workerRef.current?.terminate();workerRef.current=null;if(timerRef.current)clearTimeout(timerRef.current);setBusy(false);}
-  function elaborate(){
-    if(!/^[_a-zA-Z][_a-zA-Z0-9$]*$/.test(top)){setStatus('Enter a valid top module name.');return;}
-    stop();setBusy(true);setLog('');setStatus('Loading Yosys…');
-    const worker=new Worker('/hdl/elaborate.worker.js',{type:'module'});workerRef.current=worker;
-    timerRef.current=setTimeout(()=>{stop();setStatus('Elaboration stopped after 60 seconds. Reduce the design or check unbounded generate loops.');},60000);
-    worker.onerror=()=>{stop();setStatus('Yosys could not start. Reload and try again.');};
-    worker.onmessage=({data})=>{if(data.type==='stage')setStatus(data.stage);else if(data.type==='error'){stop();setStatus('Elaboration failed. See compiler diagnostics.');setLog(data.error);}else if(data.type==='result'){stop();setResult(data.netlist);setSource(design);setSelected(top);setLog(data.log);setStatus('Elaborated with Yosys · device-independent RTL');}};
-    worker.postMessage({design,top});
+
+function Device({ data }: NodeProps<RenderNode>) {
+  const { shape, caption, glyph, inverted, negativeClock, label, kind, width, height, inputs, outputs, openInstance } = data;
+  const port = shape === 'input' || shape === 'output' || shape === 'inout';
+  const box = shape === 'module' || shape === 'cell' || shape === 'register' || shape === 'latch';
+  const select = shape === 'mux' ? inputs.find(pin => pin.name === 'S') : undefined;
+  const left = inputs.filter(pin => pin !== select);
+  const leftY = (index: number) => shape === 'inout' ? 46 : box ? evenlySpaced(index, left.length, 43, 43) : evenlySpaced(index, left.length, 36, 27);
+  const rightY = (index: number) => shape === 'inout' ? 26 : box ? evenlySpaced(index, outputs.length, 43, 43) : evenlySpaced(index, outputs.length, 36, 26);
+  const terminalPosition = (position: number) => `${position / 72 * 100}%`;
+  const body = {
+    and: 'M28 12H56C98 12 98 60 56 60H28Z',
+    or: 'M24 12Q73 7 92 36Q73 65 24 60Q44 36 24 12Z',
+    xor: 'M28 12Q75 7 94 36Q75 65 28 60Q48 36 28 12Z',
+    not: 'M33 12V60L84 36Z',
+    buffer: 'M33 12V60L86 36Z',
+    operator: 'M27 11V61L91 36Z',
+    mux: 'M31 8L89 22V50L31 64Z',
+    register: 'M16 2H104V70H16Z',
+    latch: 'M16 2H104V70H16Z',
+    module: 'M16 1H104V71H16Z',
+    cell: 'M16 2H104V70H16Z',
+    input: 'M1 9H90L105 36L90 63H1Z',
+    output: 'M15 9H104L119 36L104 63H15Z',
+    inout: 'M1 36L16 9H90L105 36L90 63H16Z',
+    constant: 'M4 36L26 9H84L104 36L84 63H26Z',
+  }[shape];
+  const bubbleX = shape === 'not' ? 89 : shape === 'and' ? 92 : shape === 'xor' ? 99 : 97;
+  const clock = (name: string) => shape === 'register' && /^(CLK|C)$/.test(name);
+
+  return <div className={styles.device} style={{ width, height }} data-symbol={shape} title={`${caption || kind} · ${label}${kind.startsWith('$') ? ` · ${kind}` : ''}`}>
+    <svg className={styles.symbol} viewBox="0 0 120 72" preserveAspectRatio="none" aria-hidden="true">
+      {left.map((pin, index) => <path key={pin.name} data-bus={pin.width > 1} className={styles.lead} d={shape === 'inout' ? `M99 ${leftY(index)}H122` : `M-2 ${leftY(index)}H${box || port ? 18 : 49}`} />)}
+      {outputs.map((pin, index) => <path key={pin.name} data-bus={pin.width > 1} className={styles.lead} d={`M${port || box || shape === 'constant' ? 99 : inverted ? bubbleX : 74} ${rightY(index)}H122`} />)}
+      {select && <path className={styles.lead} d="M58 52V74" data-bus={select.width > 1} />}
+      <path d={body} className={styles.body} />
+      {shape === 'xor' && <path d="M18 12Q38 36 18 60" className={styles.detail} />}
+      {inverted && <circle cx={bubbleX} cy="36" r="5" className={styles.body} />}
+      {left.map((pin, index) => clock(pin.name) && <g key={pin.name}>
+        <path d={`M16 ${leftY(index) - 4}L22 ${leftY(index)}L16 ${leftY(index) + 4}`} className={styles.detail} />
+        {negativeClock && <circle cx="12.5" cy={leftY(index)} r="3.5" className={styles.body} />}
+      </g>)}
+    </svg>
+    {port || shape === 'constant'
+      ? <span className={styles.terminalName}>{label} {caption.startsWith('[') && <span>{caption}</span>}</span>
+      : <><span className={box ? styles.boxCaption : styles.symbolCaption}>{shape === 'module' ? label : caption}</span>{glyph && <strong className={styles.glyph}>{glyph}</strong>}</>}
+    {shape === 'module' && <span className={styles.moduleType}>{caption}</span>}
+    {kind.startsWith('$') && <span className={styles.visuallyHidden}>{kind}</span>}
+    {left.map((pin, index) => <span key={`in:${pin.name}`}>
+      {!port && (box || shape === 'mux' || shape === 'operator') && <span title={pin.name + pin.range} className={styles.inputLabel} style={{ top: terminalPosition(leftY(index)) }}>{shape === 'mux' && (pin.name === 'A' || pin.name === 'B') ? (pin.name === 'A' ? '0' : '1') : pin.name}{box && pin.range}</span>}
+      <Handle id={`in:${pin.name}`} type="target" className={styles.handle} position={shape === 'inout' ? Position.Right : Position.Left} style={{ top: terminalPosition(leftY(index)) }} />
+    </span>)}
+    {outputs.map((pin, index) => <span key={`out:${pin.name}`}>
+      {box && <span title={pin.name + pin.range} className={styles.outputLabel} style={{ top: terminalPosition(rightY(index)) }}>{pin.name}{pin.range}</span>}
+      <Handle id={`out:${pin.name}`} type="source" className={styles.handle} position={Position.Right} style={{ top: terminalPosition(rightY(index)) }} />
+    </span>)}
+    {select && <><span className={styles.selectLabel}>S</span><Handle id="in:S" type="target" className={styles.handle} position={Position.Bottom} style={{ left: `${58 / 120 * 100}%` }} /></>}
+    {openInstance && <button type="button" className={`nodrag nopan ${styles.openInstance}`} onClick={openInstance} aria-label={`Open instance ${label}`} title={`Open instance ${label}`}><Plus size={13} aria-hidden="true" /></button>}
+  </div>;
+}
+
+const nodeTypes = { device: Device };
+function ChannelWire({ data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, ...edge }: EdgeProps<RenderEdge>) {
+  const [path, labelX, labelY] = getSmoothStepPath({
+    sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, centerX: data?.channel, offset: 0, borderRadius: 4,
+  });
+  return <BaseEdge path={path} style={edge.style} interactionWidth={edge.interactionWidth}
+    label={edge.label} labelX={labelX} labelY={labelY} labelStyle={edge.labelStyle}
+    labelBgStyle={edge.labelBgStyle} labelBgPadding={edge.labelBgPadding} labelBgBorderRadius={edge.labelBgBorderRadius} />;
+}
+
+const edgeTypes = { channelWire: ChannelWire, schematicWire: createSmartEdge('smoothstep', { hops: { radius: 4, borderRadius: 4 } }) };
+const routing = { gridRatio: 8, nodePadding: 12, routeOnlyWhenBlocked: false };
+const fitViewOptions = { padding: 0.16, maxZoom: 1.6 };
+
+export function HdlSchematic({ design }: { design: string }) {
+  const [top, setTop] = useState('top_module');
+  const [history, setHistory] = useState<View[]>([]);
+  const [result, setResult] = useState<Elaborated | null>(null);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState('');
+  const [activeNet, setActiveNet] = useState<RenderEdge['data']>();
+  const workerRef = useRef<Worker | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    workerRef.current?.terminate();
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  function stop() {
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    setBusy(false);
   }
-  const graph=useMemo(()=>{try{return result?.modules[selected]?{...netlistGraph(result.modules[selected]),error:''}:null;}catch(error){return {nodes:[],edges:[],error:error instanceof Error?error.message:String(error)};}},[result,selected]);
-  return <section aria-label="Elaborated schematic" style={{display:'flex',flexDirection:'column',height:'100%',minHeight:300,color:'var(--ink)'}}>
-    <div style={{display:'flex',gap:8,padding:8,flexWrap:'wrap',fontSize:11,alignItems:'center'}}><label>Top module <input aria-label="Top module" value={top} onChange={event=>setTop(event.target.value)} style={{width:130,background:'var(--surface)',color:'var(--ink)',border:'1px solid var(--line)',padding:5}}/></label><button type="button" onClick={elaborate} disabled={busy}>Elaborate design</button>{busy&&<button type="button" onClick={()=>{stop();setStatus('Elaboration stopped.');}}>Stop elaboration</button>}{result&&<label>Hierarchy <select aria-label="Schematic hierarchy" value={selected} onChange={event=>setSelected(event.target.value)}>{Object.keys(result.modules).map(name=><option key={name}>{name}</option>)}</select></label>}<span role="status">{status}</span>{result&&source!==design&&<strong>Source changed — elaborate again.</strong>}</div>
-    {graph?.error&&<p role="alert">{graph.error}</p>}
-    <div style={{flex:1,minHeight:240}}>{graph&&!graph.error?<ReactFlow key={selected+source} nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} nodesConnectable={false} nodesDraggable={false} fitView minZoom={0.05} maxZoom={3} onNodeDoubleClick={(_,node)=>{if(result?.modules[node.data.kind])setSelected(node.data.kind);}}><Background color="var(--line)"/><Controls showInteractive={false}/></ReactFlow>:<p style={{padding:20,fontSize:12}}>Inspect ports, registers, arithmetic and control logic from the elaborated design. Double-click a module cell to enter its hierarchy.</p>}</div>
-    <details style={{padding:8,fontSize:11,maxHeight:180,overflow:'auto'}}><summary>Compiler diagnostics &amp; scope</summary><p>Yosys runs locally. Synthesizable Verilog/SystemVerilog only; testbench delays and simulation tasks are not hardware. This is RTL elaboration, before device mapping, placement or routing. Export the project for your FPGA toolchain.</p><pre style={{whiteSpace:'pre-wrap'}}>{log}</pre></details>
+
+  function elaborate() {
+    const selectedTop = top.trim();
+    if (!/^[_a-zA-Z][_a-zA-Z0-9$]*$/.test(selectedTop)) {
+      setStatus('Enter a valid top module name.');
+      return;
+    }
+    stop();
+    setLog('');
+    let worker: Worker;
+    try {
+      worker = new Worker('/hdl/elaborate.worker.js', { type: 'module' });
+    } catch {
+      setStatus('Yosys could not start. Reload and try again.');
+      return;
+    }
+    workerRef.current = worker;
+    setBusy(true);
+    setStatus('Loading Yosys…');
+    timerRef.current = setTimeout(() => {
+      stop();
+      setStatus('Elaboration stopped after 60 seconds. Check design size and generate loops.');
+    }, 60000);
+    worker.onerror = () => {
+      stop();
+      setStatus('Yosys could not start. Reload and try again.');
+    };
+    worker.onmessage = ({ data }) => {
+      if (workerRef.current !== worker) return;
+      if (data.type === 'stage') setStatus(data.stage);
+      if (data.type === 'error') {
+        stop();
+        setStatus('Elaboration failed. See compiler diagnostics.');
+        setLog(data.error);
+      }
+      if (data.type === 'result') {
+        stop();
+        setResult(previous => ({ netlist: data.netlist, source: design, top: selectedTop, revision: (previous?.revision ?? 0) + 1 }));
+        setHistory([{ name: selectedTop, type: selectedTop }]);
+        setActiveNet(undefined);
+        setLog(data.log);
+        setStatus('Elaborated with Yosys · RTL');
+      }
+    };
+    worker.postMessage({ design, top: selectedTop });
+  }
+
+  const current = history.at(-1);
+  const definitions = result?.netlist.modules;
+  const definition = current && definitions && Object.hasOwn(definitions, current.type) ? definitions[current.type] : undefined;
+  const graph = useMemo(() => {
+    try {
+      return definition && definitions ? { ...netlistGraph(definition, definitions), error: '' } : null;
+    } catch (error) {
+      return { nodes: [], edges: [], error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [definition, definitions]);
+
+  function openInstance(name: string, type?: string) {
+    if (!type) return;
+    setHistory(path => [...path, { name, type }]);
+    setActiveNet(undefined);
+  }
+
+  const instances = definition && definitions
+    ? Object.entries(definition.cells).filter(([, cell]) => Object.hasOwn(definitions, cell.type))
+    : [];
+  const nodes = graph?.nodes.map(node => ({
+    ...node,
+    width: node.data.width,
+    height: node.data.height,
+    data: node.data.moduleType ? { ...node.data, openInstance: () => openInstance(node.data.label, node.data.moduleType) } : node.data,
+  }));
+  const highlightedBits = new Set(activeNet?.bits);
+  const edges = graph?.edges.map(edge => {
+    const highlighted = edge.data.bits.some(bit => highlightedBits.has(bit));
+    const bits = `${edge.data.width} ${edge.data.width === 1 ? 'bit' : 'bits'}`;
+    return {
+      ...edge,
+      type: edge.data.channel === undefined ? 'schematicWire' : 'channelWire',
+      interactionWidth: 8,
+      ariaLabel: `${edge.data.name ?? 'Internal net'}, ${bits}`,
+      className: activeNet && !highlighted ? styles.unselectedEdge : undefined,
+      style: { stroke: highlighted ? 'var(--blue)' : 'var(--hdl-net)', strokeWidth: edge.data.width > 1 ? 2.35 : 1.35 },
+      labelStyle: { fill: 'var(--ink)', fontFamily: 'var(--font-geist-mono), monospace', fontSize: 10 },
+      labelBgStyle: { fill: 'var(--hdl-paper)', stroke: 'var(--line-strong)', strokeWidth: 0.7 },
+      labelBgPadding: [4, 2] as [number, number],
+      labelBgBorderRadius: 3,
+    };
+  });
+
+  return <section aria-label="Elaborated schematic" className={styles.schematic}>
+    <form className={styles.toolbar} onSubmit={event => { event.preventDefault(); elaborate(); }}>
+      <label>Top module <input value={top} spellCheck={false} onChange={event => setTop(event.target.value)} /></label>
+      <button type="submit" disabled={busy}>Elaborate design</button>
+      {busy && <button type="button" onClick={() => { stop(); setStatus('Elaboration stopped.'); }}>Stop elaboration</button>}
+      <span className={styles.status} role="status">{status}</span>
+      {result && (result.source !== design || result.top !== top.trim()) && <span className={styles.stale}>Design changed. Elaborate again.</span>}
+    </form>
+    {current && <div className={styles.hierarchy}>
+      <nav aria-label="Schematic hierarchy" className={styles.breadcrumbs}>
+        {history.map((step, index) => <span key={JSON.stringify(history.slice(0, index + 1))}>
+          {index > 0 && <ChevronRight size={12} aria-hidden="true" />}
+          {index === history.length - 1
+            ? <span aria-current="location" title={step.type}>{step.name}</span>
+            : <button type="button" onClick={() => { setHistory(path => path.slice(0, index + 1)); setActiveNet(undefined); }}>{step.name}</button>}
+        </span>)}
+      </nav>
+      {definition && current.name !== current.type && <span className={styles.moduleName} title={current.type}>{yosysModuleLabel(current.type, definition)}</span>}
+      {definitions && instances.length > 0 && <select aria-label="Open schematic instance" value="" onChange={event => {
+        const instance = instances.find(([name]) => name === event.target.value);
+        if (instance) openInstance(instance[0], instance[1].type);
+      }}>
+        <option value="" disabled>Open instance…</option>
+        {instances.map(([name, cell]) => <option key={name} value={name}>{name} · {yosysModuleLabel(cell.type, definitions[cell.type])}</option>)}
+      </select>}
+    </div>}
+    <div className={styles.canvas}>
+      {graph && !graph.error && nodes ? <SmartEdgeProvider key={`${result?.revision}/${JSON.stringify(history)}`} nodes={nodes} options={routing}>
+        <ReactFlow<RenderNode, RenderEdge>
+          nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+          nodesConnectable={false} nodesDraggable={false} elementsSelectable={false}
+          fitView fitViewOptions={fitViewOptions} minZoom={0.04} maxZoom={3}
+          onNodeDoubleClick={(_, node) => openInstance(node.data.label, node.data.moduleType)}
+          onEdgeClick={(_, edge) => setActiveNet(edge.data === activeNet ? undefined : edge.data)}
+          onPaneClick={() => setActiveNet(undefined)}
+        >
+          <Background color="var(--line-strong)" gap={16} size={1} />
+          <Controls showInteractive={false} />
+          {activeNet && <div className={styles.netReadout} aria-live="polite">{activeNet.name ?? 'Internal net'} <span>{activeNet.width} {activeNet.width === 1 ? 'bit' : 'bits'}</span></div>}
+        </ReactFlow>
+      </SmartEdgeProvider> : <div className={styles.empty}>
+        <CircuitBoard size={27} strokeWidth={1.3} aria-hidden="true" />
+        {graph?.error ? <p role="alert">{graph.error}</p> : <p>Elaborate the design to see its ports, logic and module instances.</p>}
+      </div>}
+    </div>
+    <details className={styles.diagnostics}>
+      <summary>Compiler diagnostics</summary>
+      <p>Yosys elaborates synthesizable Verilog and SystemVerilog locally. The diagram shows device-independent logic before FPGA placement and routing.</p>
+      {log && <pre>{log}</pre>}
+    </details>
   </section>;
 }

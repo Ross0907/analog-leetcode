@@ -17,6 +17,25 @@ for (const engine of ['native', 'ngspice']) test(`${engine} FFT automatically ca
  const amplitude=Number((await fft.getByText(/^Marker:/).innerText()).match(/([-\d.]+) dB/)?.[1]);
  expect(Math.abs(amplitude-(-5.485))).toBeLessThan(.02);
  const plot=fft.getByRole('region',{name:'FFT spectrum',exact:true});
+ const binWidth = Number(await fft.getAttribute('data-bin-width'));
+ const span = async () => Number(await plot.getAttribute('data-x-max')) - Number(await plot.getAttribute('data-x-min'));
+ expect(await span()).toBeLessThan(33 * binWidth);
+ await fft.getByLabel('Spectrum frequency range', { exact: true }).selectOption('full');
+ await fft.getByLabel('Log frequency', { exact: true }).check();
+ await fft.getByRole('combobox', { name: 'Window', exact: true }).selectOption('hann');
+ expect(await span()).toBeGreaterThan(1000);
+ await plot.getByRole('button', { name: 'Auto set', exact: true }).click();
+ await expect(fft.getByLabel('Spectrum frequency range', { exact: true })).toHaveValue('peak');
+ await expect(fft.getByLabel('Log frequency', { exact: true })).toBeChecked();
+ await expect(fft.getByRole('combobox', { name: 'Window', exact: true })).toHaveValue('hann');
+ const fittedMarker = fft.getByText(/^Marker:/);
+ await expect(fittedMarker).toContainText('1 kHz');
+ const fittedAmplitude = Number((await fittedMarker.innerText()).match(/([-\d.]+) dB/)?.[1]);
+ expect(Math.abs(fittedAmplitude - (-5.485))).toBeLessThan(.02);
+ const [xMin, xMax, yMin, yMax] = await Promise.all(['x-min', 'x-max', 'y-min', 'y-max'].map(async axis => Number(await plot.getAttribute('data-' + axis))));
+ expect(Math.sqrt(xMin * xMax)).toBeCloseTo(1000, 0);
+ expect(xMax - xMin).toBeLessThan(33 * binWidth);
+ expect(yMax - yMin).toBeLessThanOrEqual(132.001);
  await plot.getByRole('button',{name:'Maximize instrument',exact:true}).click();
  await plot.screenshot({path:test.info().outputPath('fft-automatic.png')});
  await plot.getByRole('button',{name:'Restore instrument',exact:true}).click();
@@ -25,6 +44,44 @@ for (const engine of ['native', 'ngspice']) test(`${engine} FFT automatically ca
  await fft.getByLabel('Detect and label peaks').uncheck();await expect(fft.getByLabel('Detected FFT peaks')).toHaveCount(0);await fft.getByLabel('Detect and label peaks').check();
  await fft.getByLabel('FFT capture quality').selectOption('short');await expect(fft).toHaveAttribute('data-fft-used','8192',{timeout:60000});await expect(fft.getByLabel('FFT capture quality')).toBeEnabled({timeout:60000});expect(Number(await fft.getAttribute('data-bin-width'))).toBeGreaterThan(190);
  await expect(fft.getByLabel('FFT capture quality')).toHaveValue('short');await fft.screenshot({path:test.info().outputPath('fft-short.png')});expect(errors).toEqual([]);
+});
+
+test('a converter harmonic can be brought into view and Auto set skips a flat channel', async ({ page }) => {
+  test.setTimeout(150000);
+  await page.goto('/problems/delta-sigma-output-filter');
+  let work = page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true });
+  await work.getByRole('button', { name: 'Spectrum', exact: true }).click({ timeout: 60000 });
+  let fft = work.getByRole('region', { name: 'Spectrum analyzer', exact: true });
+  await expect(fft.getByLabel('FFT capture quality')).toBeEnabled({ timeout: 60000 });
+  await fft.getByRole('combobox', { name: 'Channel', exact: true }).selectOption({ label: 'V(bits)' });
+  const peaks = fft.getByLabel('Detected FFT peaks').getByRole('button');
+  await expect.poll(() => peaks.count()).toBeGreaterThan(1);
+  const peakPlot = fft.getByRole('region', { name: 'FFT spectrum', exact: true });
+  const center = async () => (Number(await peakPlot.getAttribute('data-x-min')) + Number(await peakPlot.getAttribute('data-x-max'))) / 2;
+  const firstCenter = await center();
+  const marked = fft.getByRole('spinbutton', { name: 'Marker / Hz', exact: true });
+  await peaks.nth(1).click();
+  const selectedHarmonic = Number(await marked.inputValue());
+  expect(selectedHarmonic).not.toBeCloseTo(firstCenter, 0);
+  expect(await center()).toBeCloseTo(selectedHarmonic, 4);
+
+  await page.goto('/problems/flash-adc-threshold-calibration');
+  work = page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true });
+  const capture = work.getByRole('button', { name: 'Capture all probes', exact: true });
+  await expect(capture).toBeEnabled({ timeout: 60000 });
+  await work.locator('summary').filter({ hasText: 'Probes & capture settings' }).click();
+  await work.getByLabel('Node voltage probe', { exact: true }).selectOption('0');
+  await work.getByRole('button', { name: 'Add voltage', exact: true }).click();
+  await capture.click();
+  await work.getByRole('button', { name: 'Spectrum', exact: true }).click({ timeout: 60000 });
+  fft = work.getByRole('region', { name: 'Spectrum analyzer', exact: true });
+  await expect(fft.getByLabel('FFT capture quality')).toBeEnabled({ timeout: 60000 });
+  const channel = fft.getByRole('combobox', { name: 'Channel', exact: true });
+  await channel.selectOption({ label: 'V(Ground (0 V))' });
+  await expect(fft.getByLabel('Detected FFT peaks')).toHaveCount(0);
+  await fft.getByRole('button', { name: 'Auto set', exact: true }).click();
+  await expect(channel.locator('option:checked')).toHaveText('V(vin)');
+  await expect(fft.getByLabel('Detected FFT peaks')).toContainText(/50\d Hz|49\d Hz/);
 });
 
 test('Ctrl-click selects multiple probes and Escape cancels probes and native placement',async({page})=>{

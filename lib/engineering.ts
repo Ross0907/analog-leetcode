@@ -21,6 +21,7 @@ export function parseEngineeringNumber(input: string): number | null {
 
 export function formatEngineering(value: number, unit = ""): string {
   if (!Number.isFinite(value)) return "—";
+  if (unit === "dB") return `${Number(value.toPrecision(4))} dB`;
   const absolute = Math.abs(value);
   const ranges: Array<[number, string]> = [
     [1e9, "G"],

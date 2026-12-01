@@ -10,6 +10,7 @@ export function automaticFftCapture(time: number[], traces: Trace[], maximumDura
   const spectra = traces.map(trace => computeSpectrum(time, trace.values, {
     length: sampling.supportedLength, window: 'blackman-harris', removeDc: true, record,
   }));
+  if (spectra.every(spectrum => spectrum.displayPeakFrequency === null)) return null;
   // Startup can spoil the first crossing interval even when the later signal
   // repeats. Use a measured steady tail to plan settling and whole periods.
   const tailStart = Math.floor(time.length / 4);
@@ -34,12 +35,12 @@ export function automaticFftCapture(time: number[], traces: Trace[], maximumDura
 
 export function detectSpectrumPeaks(frequencies: number[], amplitudes: number[], maximum = 8) {
   let largest = 0;
-  for (const amplitude of amplitudes) largest = Math.max(largest, amplitude);
+  for (let i = 1; i < amplitudes.length; i++) largest = Math.max(largest, amplitudes[i]);
   if (!(largest > 1e-12) || maximum < 1) return [];
   const candidates: { index: number; frequency: number; amplitude: number; decibels: number }[] = [];
   // DC is excluded, but a real peak at Nyquist is still measurable.
   for (let i = 1; i < amplitudes.length; i++) {
-    if (amplitudes[i] > largest * 1e-4 && amplitudes[i] > amplitudes[i - 1] && (i === amplitudes.length - 1 || amplitudes[i] >= amplitudes[i + 1])) {
+    if (amplitudes[i] > largest * 1e-4 && (i === 1 || amplitudes[i] > amplitudes[i - 1]) && (i === amplitudes.length - 1 || amplitudes[i] >= amplitudes[i + 1])) {
       candidates.push({ index: i, frequency: frequencies[i], amplitude: amplitudes[i], decibels: 20 * Math.log10(amplitudes[i]) });
     }
   }

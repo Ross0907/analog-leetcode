@@ -168,8 +168,8 @@
     },
     {
       "path": "viewer/bridge.js",
-      "bytes": 5262,
-      "sha256": "499edaf2a2708ab52777ef7db4baec91b61481a880f6598d4d742be5df8b93d0"
+      "bytes": 5521,
+      "sha256": "1154edeeaa4c3f07825816407fb4d156c3254a5679365ffe0c83ad58fc3b46ba"
     },
     {
       "path": "viewer/index.html",
@@ -213,13 +213,13 @@
     },
     {
       "path": "viewer/viewer-shell.js",
-      "bytes": 28234,
-      "sha256": "7acfc59e0b88797cbd757a62dd195b95190a1c73223e6f3b08e6430f0d0690ca"
+      "bytes": 29164,
+      "sha256": "bd5cde8261efb583bba76f857cf6febbfa9e767ce1585f35af40254aaca85326"
     },
     {
       "path": "viewer/viewer.css",
-      "bytes": 8748,
-      "sha256": "53f050d9a4a7d6cb481791ebc122bb41e0547d3848443b171deb9213fd3b4c2f"
+      "bytes": 8787,
+      "sha256": "b0df0bcd1f1622496735caae65c083ab39bbbf2900e69e59c73663980c48e6e7"
     },
     {
       "path": "yosys/LICENSE.txt",

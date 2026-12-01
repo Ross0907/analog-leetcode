@@ -15,7 +15,7 @@ const edits: Record<string, [string, string][]> = {
   'notch-unwanted-tone': [['c 352 272 352 416 0 1e-8 0', 'c 352 272 352 416 0 1e-7 0']],
   'diode-rectifier-ripple': [['c 400 128 400 352 0 0.00022 0', 'c 400 128 400 352 0 0.001 0']],
   'pipeline-residue-block': [['r 352 112 512 112 0 19000', 'r 352 112 512 112 0 20000']],
-  'r2r-dac-settling-budget': [['c 128 128 128 16 0 2.2e-10 0', 'c 128 128 128 16 0 1e-10 0']],
+  'r2r-dac-settling-budget': [['c 16 128 16 256 0 2.2e-10 0', 'c 16 128 16 256 0 1e-10 0']],
   'sar-conversion-sequence': [['207 352 416 272 416 0 vin', '207 352 416 272 416 0 dac'], ['207 352 448 272 448 0 dac', '207 352 448 272 448 0 vin']],
   'delta-sigma-output-filter': [['c 352 128 352 320 0 2.2e-7 0', 'c 352 128 352 320 0 1e-6 0']],
   'lm741-tia-compensation': [['c 352 160 512 160 0 2e-12 0', 'c 352 160 512 160 0 1e-10 0']],

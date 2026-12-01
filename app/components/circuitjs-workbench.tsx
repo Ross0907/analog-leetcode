@@ -631,7 +631,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     </div>
     {updatedStarter && <div className={styles.starterNotice}><span>An updated starter is available. Your saved circuit is open.</span><button type="button" disabled={!ready || capturing} onClick={restoreStarter}>Load updated starter</button><button type="button" onClick={() => setUpdatedStarter(false)}>Keep my circuit</button></div>}
     {modelNote && <details className={styles.wiringSteps}><summary>Model notes</summary><p>{modelNote}</p></details>}
-    {wiringInstructions && <details className={styles.wiringSteps}><summary>Wiring guide</summary><ol>{wiringInstructions.map((step) => <li key={step}>{step}</li>)}</ol></details>}
+    {wiringInstructions && <details className={styles.wiringSteps} open><summary>Wiring guide</summary><p>Connect the supplied parts to build the starter circuit.</p><ol>{wiringInstructions.map((step) => <li key={step}>{step}</li>)}</ol></details>}
     <div ref={bodyRef} className={styles.workspaceBody} data-layout={instrumentMaximized ? 'tabs' : layout} data-instrument-maximized={instrumentMaximized || undefined} style={{ "--editor-percent": `${editorPercent}%` } as CSSProperties}>
     <div ref={editorRef} className={styles.editorPane} hidden={instrumentMaximized || (layout === 'tabs' && tab !== 'editor')}>
       <KiCadSymbolPalette disabled={!ready || capturing} onAdd={(nativeType) => {
@@ -640,6 +640,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         iframeRef.current?.contentWindow?.focus();
         setStatus('Click and drag in the schematic to place the component. Escape cancels placement.');
       }}/>
+      {elements.some((element) => element.getType() === 'AnalogSwitchElm') && <details className={styles.wiringSteps}><summary>Analog switch controls</summary><p>Drive CTRL with a clock or a logic input. To test both states manually, run the simulation and click the logic input’s L/H label. The contacts close at the threshold voltage or higher and open below it. Double-click the switch to change its threshold or select Normally closed to reverse its response.</p></details>}
       <div className={styles.tools}>
         <button type="button" disabled={!ready} onClick={() => { changeMode('edit'); apiRef.current?.startWire(); iframeRef.current?.contentWindow?.focus(); setStatus('Click a terminal, then click to route the wire. Escape finishes.'); }}>Wire</button>
         <button type="button" aria-pressed={mode === 'edit'} onClick={() => {
@@ -653,14 +654,14 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         <span className={styles.toolHint}>{mode === 'edit' ? 'W: wire · drag text: move · double-click: edit · R over label: rotate · Ctrl/⌘ + scroll: zoom' : 'Place the probe tip on a wire or terminal · repeat for more channels · Esc: finish'}</span>
       </div>
       {labelEditor && <form className={styles.netLabelEditor} onSubmit={event => { event.preventDefault(); const name = netName.trim(); if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(name)) { setError('Use a net name starting with a letter, up to 32 letters, digits or underscores.'); return; } changeMode('edit'); const issue = apiRef.current?.addNetLabel?.(name, netStyle); if (issue) { setError(issue); return; } iframeRef.current?.contentWindow?.focus(); setLabelEditor(false); setError(null); setStatus('Place the label on a wire endpoint or terminal. Equal names connect electrically throughout this circuit.'); }}><label>Net name<input aria-label="Global net name" value={netName} onChange={event => setNetName(event.target.value)} maxLength={32} placeholder="VREF" required/></label><label>Style<select aria-label="Net label style" value={netStyle} onChange={event => setNetStyle(event.target.value as typeof netStyle)}><option value="plain">Tag</option><option value="flag">Flag</option></select></label><button type="submit">Place label</button><button type="button" onClick={() => setLabelEditor(false)}>Cancel</button></form>}
-      <div className={styles.frameWrap} data-schematic-theme={schematicTheme} style={{ height: editorHeight }}>
+      <div className={styles.frameWrap} data-schematic-theme={schematicTheme} data-editor-ready={ready} style={{ height: editorHeight }}>
         <iframe ref={iframeRef} className={styles.frame} title="CircuitJS schematic editor" src="/embedded/circuitjs/circuitjs.html?running=false&hideSidebar=true&hideInfoBox=true&usResistors=true&cct=%24%204%200.000001%2010%2050%205%2050%205e-11" allow="clipboard-read; clipboard-write"/>
         <SchematicProbeOverlay api={apiRef} frame={iframeRef} probes={probes} disabled={capturing} onChange={updateProbes} onMessage={setStatus} selectedProbeIds={selectedProbeIds} onSelectProbe={selectProbe}/>
       </div>
-      <WorkspaceDivider label="Resize schematic height" orientation="horizontal" value={editorHeight} minimum={300} maximum={1200} defaultValue={640} step={30} onChange={value => { setEditorHeight(value); persistLayout({ editorHeight: value }); }} onActive={active => { setResizing(active); if (!active) persistLayout(); }} className={styles.horizontalDivider}/>
+      <WorkspaceDivider label="Resize schematic height" orientation="horizontal" value={editorHeight} minimum={300} maximum={1200} defaultValue={640} step={30} onChange={value => { setEditorHeight(value); persistLayout({ editorHeight: value }); }} onActive={setResizing} className={styles.horizontalDivider}/>
       <ReusableBlockLibrary api={nativeApi} challengeSlug={analysis?.challengeSlug} onCircuitChange={() => { setPayload(null); setSpicePayload(null); setStatus('Block selected. Place it in the schematic and connect its terminals.'); }}/>
     </div>
-    {layout === 'split' && !instrumentMaximized && <WorkspaceDivider label="Resize schematic and instruments" orientation="vertical" value={editorPercent} minimum={30} maximum={75} defaultValue={56} unitsPerPixel={() => 100 / (bodyRef.current?.clientWidth || 1000)} onChange={value => { setEditorPercent(value); persistLayout({ editorPercent: value }); }} onActive={active => { setResizing(active); if (!active) persistLayout(); }} className={styles.verticalDivider}/>}
+    {layout === 'split' && !instrumentMaximized && <WorkspaceDivider label="Resize schematic and instruments" orientation="vertical" value={editorPercent} minimum={30} maximum={75} defaultValue={56} unitsPerPixel={() => 100 / (bodyRef.current?.clientWidth || 1000)} onChange={value => { setEditorPercent(value); persistLayout({ editorPercent: value }); }} onActive={setResizing} className={styles.verticalDivider}/>}
     <div ref={measurementRef} className={styles.measurementPane} hidden={!instrumentMaximized && layout === 'tabs' && tab !== 'instruments'}>
     {analysis && <fieldset className={styles.analysisRunner} disabled={!ready || capturing || spiceRunning}>
       <NativeAnalysisControls key={spiceRunRequest} api={nativeApi} settings={{ ...analysisSettings, duration: Number(duration), samples: Number(samples) }} onChange={changeAnalysis} onApplySource={applySource} section="analysis" action={<button type="button" className={styles.capture} disabled={!ready || capturing || spiceRunning} onClick={runAnalysis}><Play size={14}/>{spiceRunning ? 'Running analysis…' : analysisAction}</button>}/>
@@ -718,7 +719,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       </div>)}</div>
     </div>
     </div>
-    <WorkspaceDivider label="Resize probe settings" orientation="horizontal" value={probeHeight} minimum={120} maximum={600} defaultValue={210} step={20} onChange={value => { setProbeHeight(value); persistLayout({ probeHeight: value }); }} onActive={active => { setResizing(active); if (!active) persistLayout(); }} className={styles.horizontalDivider}/>
+    <WorkspaceDivider label="Resize probe settings" orientation="horizontal" value={probeHeight} minimum={120} maximum={600} defaultValue={210} step={20} onChange={value => { setProbeHeight(value); persistLayout({ probeHeight: value }); }} onActive={setResizing} className={styles.horizontalDivider}/>
     </details>
     <p className={styles.status} role="status">{status}</p>
     </div>

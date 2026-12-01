@@ -49,17 +49,19 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <head>
+        <meta name="color-scheme" content="light dark" />
+        <style suppressHydrationWarning>{`:root{background-color:#f8f9fb;color-scheme:light}:root[data-theme=dark]{background-color:#121212;color-scheme:dark}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){background-color:#121212;color-scheme:dark}}`}</style>
         <script
           suppressHydrationWarning
           // This is a fixed local bootstrap script with no interpolated content.
           // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml
           dangerouslySetInnerHTML={{
-            __html: `(function(){window.addEventListener("error",function(e){if(e.message==="ResizeObserver loop completed with undelivered notifications."||e.message==="ResizeObserver loop limit exceeded"){e.preventDefault();e.stopImmediatePropagation()}});try{var s=localStorage.getItem("anacode-theme");var t=s==="light"||s==="dark"?s:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="light"}})();`,
+            __html: `(function(){window.addEventListener("error",function(e){if(e.message==="ResizeObserver loop completed with undelivered notifications."||e.message==="ResizeObserver loop limit exceeded"){e.preventDefault();e.stopImmediatePropagation()}});var theme=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";try{var saved=localStorage.getItem("anacode-theme");if(saved==="light"||saved==="dark")theme=saved}catch{}document.documentElement.dataset.theme=theme})();`,
           }}
         />
+      </head>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         {children}
       </body>
     </html>

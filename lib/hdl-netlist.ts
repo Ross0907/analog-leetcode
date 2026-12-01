@@ -1,36 +1,283 @@
-export type NetlistPort = { direction: 'input'|'output'|'inout'; bits: (number|string)[] };
-export type YosysModule = { ports: Record<string,NetlistPort>; cells: Record<string,{type:string;port_directions:Record<string,NetlistPort['direction']>;connections:Record<string,(number|string)[]>}>; netnames: Record<string,{bits:(number|string)[]}> };
-export type YosysNetlist = { modules: Record<string,YosysModule> };
-export function netlistGraph(module: YosysModule) {
-  const nodes: {id:string;type:string;position:{x:number;y:number};data:{label:string;kind:string;inputs:string[];outputs:string[]}}[]=[];
-  const pins: {id:string;name:string;direction:NetlistPort['direction'];bits:(number|string)[]}[]=[];
-  for(const [name,port] of Object.entries(module.ports)) {
-    const id='port:'+name, output=port.direction==='input';
-    nodes.push({id,type:'cell',position:{x:0,y:0},data:{label:name,kind:port.direction+' ['+port.bits.length+']',inputs:output?[]:[name],outputs:output?[name]:[]}});
-    pins.push({id,name,direction:output?'output':'input',bits:port.bits});
+type LogicBit = number | string;
+type Direction = 'input' | 'output' | 'inout';
+type Signal = { bits: LogicBit[]; offset?: number; upto?: number; hide_name?: number };
+export type NetlistPort = Signal & { direction: Direction };
+type YosysCell = {
+  type: string;
+  parameters?: Record<string, string>;
+  port_directions: Record<string, Direction>;
+  connections: Record<string, LogicBit[]>;
+};
+export type YosysModule = {
+  attributes?: Record<string, string>;
+  ports: Record<string, NetlistPort>;
+  cells: Record<string, YosysCell>;
+  netnames: Record<string, Signal>;
+};
+export type YosysNetlist = { modules: Record<string, YosysModule> };
+
+type Gate = 'and' | 'or' | 'xor' | 'not' | 'buffer';
+export type SchematicShape = Gate | 'input' | 'output' | 'inout' | 'operator' | 'mux' | 'register' | 'latch' | 'constant' | 'module' | 'cell';
+type Symbol = { shape: SchematicShape; caption: string; glyph?: string; inverted?: boolean; negativeClock?: boolean };
+type Pin = { name: string; width: number; range: string };
+export type SchematicNodeData = Symbol & {
+  label: string;
+  kind: string;
+  width: number;
+  height: number;
+  inputs: Pin[];
+  outputs: Pin[];
+  moduleType?: string;
+};
+type Position = { x: number; y: number };
+type SchematicNode = { id: string; type: 'device'; position: Position; data: SchematicNodeData; ariaLabel: string };
+type Endpoint = { id: string; name: string; bits: LogicBit[]; direction: Direction };
+type Connection = { source: string; sourceHandle: string; target: string; targetHandle: string; bits: Set<LogicBit>; lanes: Set<number> };
+
+const gates: Record<string, Symbol> = {
+  AND: { shape: 'and', caption: 'AND' }, NAND: { shape: 'and', caption: 'NAND', inverted: true },
+  OR: { shape: 'or', caption: 'OR' }, NOR: { shape: 'or', caption: 'NOR', inverted: true },
+  XOR: { shape: 'xor', caption: 'XOR' }, XNOR: { shape: 'xor', caption: 'XNOR', inverted: true },
+  NOT: { shape: 'not', caption: 'NOT', inverted: true }, BUF: { shape: 'buffer', caption: 'Buffer' },
+  TBUF: { shape: 'buffer', caption: 'Tri-state buffer' }, TRIBUF: { shape: 'buffer', caption: 'Tri-state buffer' },
+  LOGIC_AND: { shape: 'and', caption: 'Logical AND' }, LOGIC_OR: { shape: 'or', caption: 'Logical OR' },
+  LOGIC_NOT: { shape: 'not', caption: 'Logical NOT', inverted: true },
+  REDUCE_AND: { shape: 'and', caption: 'Reduction AND', glyph: 'Σ' }, REDUCE_OR: { shape: 'or', caption: 'Reduction OR', glyph: 'Σ' },
+  REDUCE_BOOL: { shape: 'or', caption: 'Reduction OR', glyph: 'Σ' }, REDUCE_XOR: { shape: 'xor', caption: 'Reduction XOR', glyph: 'Σ' },
+  REDUCE_XNOR: { shape: 'xor', caption: 'Reduction XNOR', glyph: 'Σ', inverted: true },
+};
+const operators: Record<string, [string, string]> = {
+  ADD: ['+', 'Adder'], SUB: ['−', 'Subtract'], MUL: ['×', 'Multiply'], DIV: ['÷', 'Divide'], MOD: ['%', 'Remainder'],
+  DIVFLOOR: ['⌊÷⌋', 'Floor divide'], MODFLOOR: ['%', 'Floor remainder'], POW: ['xⁿ', 'Power'],
+  NEG: ['−', 'Negate'], POS: ['+', 'Positive'], LT: ['<', 'Less than'], LE: ['≤', 'Less than or equal'],
+  GT: ['>', 'Greater than'], GE: ['≥', 'Greater than or equal'], EQ: ['=', 'Equal'], NE: ['≠', 'Not equal'],
+  EQX: ['≡', 'Case equal'], NEX: ['≢', 'Case not equal'], SHL: ['≪', 'Shift left'], SSHL: ['≪', 'Arithmetic shift left'],
+  SHR: ['≫', 'Shift right'], SSHR: ['≫', 'Arithmetic shift right'], SHIFT: ['⇄', 'Shift'], SHIFTX: ['⇄', 'Select bits'],
+};
+const registerType = /^(?:[AS]DFF|DFF|ALDFF|DFFE|FF)/;
+const latchType = /^(?:A?DLATCH|SR)/;
+
+export function yosysModuleLabel(type: string, definition: YosysModule) {
+  return definition.attributes?.hdlname ?? type;
+}
+
+function cellSymbol(type: string, parameters?: YosysCell['parameters']): Symbol {
+  const name = type.replace(/^\$_?|_$/g, '').toUpperCase();
+  if (Object.hasOwn(gates, name)) return gates[name];
+  if (Object.hasOwn(operators, name)) {
+    const [glyph, caption] = operators[name];
+    return { shape: 'operator', glyph, caption };
   }
-  for(const [name,cell] of Object.entries(module.cells)) {
-    const id='cell:'+name, inputs=Object.keys(cell.connections).filter(p=>cell.port_directions[p]!=='output'),outputs=Object.keys(cell.connections).filter(p=>cell.port_directions[p]==='output');
-    nodes.push({id,type:'cell',position:{x:0,y:0},data:{label:name,kind:cell.type,inputs,outputs}});
-    for(const [pin,bits] of Object.entries(cell.connections))pins.push({id,name:pin,direction:cell.port_directions[pin],bits});
+  if (/^(?:[BP]?MUX|DEMUX)/.test(name)) return { shape: 'mux', caption: name.startsWith('DEMUX') ? 'Demultiplexer' : 'Multiplexer' };
+  if (registerType.test(name)) {
+    const clockPolarity = parameters?.CLK_POLARITY;
+    return { shape: 'register', caption: 'Register', negativeClock: clockPolarity ? /^0+$/.test(clockPolarity) : /^(?:DFF\w*)_N/.test(name) };
   }
-  if(nodes.length>500)throw Error('This module has more than 500 cells/ports. Select a smaller hierarchy for the browser view.');
-  const drivers=new Map<number|string,{id:string;name:string}[]>();
-  for(const pin of pins.filter(p=>p.direction==='output'))for(const bit of pin.bits){const list=drivers.get(bit)??[];list.push(pin);drivers.set(bit,list);}
-  const grouped=new Map<string,{source:string;sourceHandle:string;target:string;targetHandle:string;bits:Set<number|string>}>();
-  for(const pin of pins.filter(p=>p.direction!=='output'))for(const bit of pin.bits) {
-    if(typeof bit==='string'&&!drivers.has(bit)) {
-      const id='constant:'+bit;nodes.push({id,type:'cell',position:{x:0,y:0},data:{label:bit.toUpperCase(),kind:'Constant',inputs:[],outputs:['Y']}});drivers.set(bit,[{id,name:'Y'}]);
+  if (latchType.test(name)) return { shape: 'latch', caption: 'Latch' };
+  return { shape: 'cell', caption: name.replaceAll('_', ' ') };
+}
+
+function bitRange(signal: Signal, indices?: number[]) {
+  if (!(indices?.length ?? signal.bits.length) || (signal.bits.length === 1 && !signal.offset)) return '';
+  const offset = signal.offset ?? 0;
+  const indexAt = (index: number) => offset + (signal.upto ? signal.bits.length - 1 - index : index);
+  if (!indices) return signal.bits.length === 1 ? `[${offset}]` : `[${indexAt(signal.bits.length - 1)}:${indexAt(0)}]`;
+  const ordered = [...indices].sort((a, b) => b - a);
+  if (ordered.length === 1) return `[${indexAt(ordered[0])}]`;
+  if (ordered[0] - ordered.at(-1)! === ordered.length - 1) return `[${indexAt(ordered[0])}:${indexAt(ordered.at(-1)!)}]`;
+  if (ordered.length > 8) return `[${indexAt(ordered[0])},…,${indexAt(ordered.at(-1)!)}]`;
+  return `[${ordered.map(indexAt).join(',')}]`;
+}
+
+function pin(name: string, signal: Signal): Pin {
+  return { name, width: signal.bits.length, range: bitRange(signal) };
+}
+
+function makeNode(id: string, label: string, kind: string, symbol: Symbol, inputs: Pin[], outputs: Pin[], moduleType?: string): SchematicNode {
+  const port = ['input', 'output', 'inout'].includes(symbol.shape);
+  const box = ['register', 'latch', 'cell', 'module'].includes(symbol.shape);
+  const width = port ? 118 : symbol.shape === 'constant' ? 55 : box ? 156 : 108;
+  const height = port ? 37 : symbol.shape === 'constant' ? 34 : Math.max(60, 24 + Math.max(inputs.length, outputs.length) * 19);
+  const ariaLabel = port ? `${kind} ${label}` : moduleType ? `Module instance ${label}, ${symbol.caption}` : `${symbol.caption}, ${kind}`;
+  return { id, type: 'device', position: { x: 0, y: 0 }, data: { label, kind, ...symbol, width, height, inputs, outputs, moduleType }, ariaLabel };
+}
+
+function signalNames(module: YosysModule) {
+  // Give interface names precedence over generated aliases for the same bits.
+  const signals = { ...module.netnames, ...module.ports };
+  const namesByBit = new Map<LogicBit, string[]>();
+  for (const name of new Set([...Object.keys(module.ports), ...Object.keys(module.netnames)])) {
+    const signal = signals[name];
+    if (signal.hide_name || name.startsWith('$')) continue;
+    for (const bit of new Set(signal.bits)) {
+      if (typeof bit === 'string') continue;
+      const names = namesByBit.get(bit) ?? [];
+      names.push(name);
+      namesByBit.set(bit, names);
     }
-    for(const driver of drivers.get(bit)??[]) {
-      const key=JSON.stringify([driver.id,driver.name,pin.id,pin.name]),edge=grouped.get(key)??{source:driver.id,sourceHandle:'out:'+driver.name,target:pin.id,targetHandle:'in:'+pin.name,bits:new Set<number|string>()};edge.bits.add(bit);grouped.set(key,edge);
+  }
+  return (bits: LogicBit[]) => {
+    if (bits.length === 1 && typeof bits[0] === 'string') return `Logic ${bits[0].toUpperCase()}`;
+    const name = namesByBit.get(bits[0])?.find(alias => bits.every(bit => namesByBit.get(bit)?.includes(alias)));
+    if (!name) return undefined;
+    const bitSet = new Set(bits);
+    const signal = signals[name];
+    const indices = signal.bits.flatMap((bit, index) => bitSet.has(bit) ? [index] : []);
+    return name + bitRange(signal, indices);
+  };
+}
+
+function layoutNodes(nodes: SchematicNode[], edges: Connection[]) {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const parents = new Map(nodes.map(node => [node.id, new Set<string>()]));
+  const children = new Map(nodes.map(node => [node.id, new Set<string>()]));
+  for (const { source, target } of edges) {
+    if (source === target || byId.get(target)?.data.shape === 'inout') continue;
+    parents.get(target)!.add(source);
+    children.get(source)!.add(target);
+  }
+  const remaining = new Set(byId.keys());
+  const levels = new Map<string, number>();
+  const ready = nodes.filter(node => !parents.get(node.id)!.size).map(node => node.id);
+  for (let cursor = 0; remaining.size;) {
+    // Clocked cells provide a natural cut for feedback loops. Remaining
+    // combinational cycles still retain all wires in the displayed graph.
+    if (cursor === ready.length) {
+      const cut = [...remaining].find(id => ['register', 'latch'].includes(byId.get(id)!.data.shape));
+      ready.push(cut ?? remaining.values().next().value!);
+    }
+    const id = ready[cursor++];
+    const predecessors = parents.get(id)!;
+    const level = predecessors.size ? 1 + Math.max(0, ...[...predecessors].map(source => levels.get(source) ?? 0)) : 0;
+    levels.set(id, level);
+    remaining.delete(id);
+    for (const target of children.get(id)!) {
+      if (remaining.has(target) && [...parents.get(target)!].every(source => !remaining.has(source))) ready.push(target);
     }
   }
-  if(grouped.size>4000)throw Error('This module has too many connections for the browser view.');
-  const edges=[...grouped.values()].map(({bits,...edge},index)=>({id:'net:'+index,...edge,type:'smoothstep',label:bits.size>1?String(bits.size):undefined,style:{stroke:'var(--amber-dark)',strokeWidth:bits.size>1?2:1},labelStyle:{fill:'var(--ink)',fontSize:10}}));
-  const levels=new Map(nodes.filter(n=>n.id.startsWith('port:')&&n.data.outputs.length||n.id.startsWith('constant:')).map(n=>[n.id,0]));
-  for(let pass=0;pass<nodes.length;pass++) { let changed=false;for(const node of nodes) {if(levels.has(node.id))continue;const incoming=edges.filter(e=>e.target===node.id&&e.source!==node.id);if(incoming.every(e=>levels.has(e.source))){levels.set(node.id,1+Math.max(0,...incoming.map(e=>levels.get(e.source)!)));changed=true;}}if(!changed)break; }
-  const heights=new Map<number,number>();
-  for(const node of nodes) {const level=levels.get(node.id)??1; const y=heights.get(level)??0;node.position={x:level*300,y};heights.set(level,y+Math.max(100,48+Math.max(node.data.inputs.length,node.data.outputs.length)*24)+35);}
-  return {nodes,edges};
+
+  const entries = nodes.filter(node => node.data.shape !== 'output');
+  const last = Math.max(0, ...entries.map(node => levels.get(node.id)!)) + 1;
+  const columns = new Map<number, SchematicNode[]>();
+  for (const node of nodes) {
+    const { id, data } = node;
+    let column = levels.get(id)!;
+    if (data.shape === 'output') column = last;
+    if (data.shape === 'constant' && children.get(id)!.size) {
+      column = Math.max(0, Math.min(...[...children.get(id)!].map(child => levels.get(child)!)) - 1);
+    }
+    const group = columns.get(column) ?? [];
+    group.push(node);
+    columns.set(column, group);
+  }
+  const bands = new Map<string, { index: number; left: number; right: number }>();
+  const orderedColumns = [...columns].sort(([left], [right]) => left - right);
+  let x = 0;
+  for (const [index, [, column]] of orderedColumns.entries()) {
+    const width = Math.max(...column.map(node => node.data.width));
+    const gap = 32;
+    let y = -(column.reduce((total, node) => total + node.data.height + gap, 0) - gap) / 2;
+    for (const node of column) {
+      node.position = { x: x + (width - node.data.width) / 2, y };
+      bands.set(node.id, { index, left: x, right: x + width });
+      y += node.data.height + gap;
+    }
+    x += width + 78;
+  }
+  return bands;
+}
+
+function wireChannels(nodes: SchematicNode[], connections: Connection[], bands: ReturnType<typeof layoutNodes>) {
+  const shapeById = new Map(nodes.map(node => [node.id, node.data.shape]));
+  const byGap = new Map<number, Connection[]>();
+  for (const connection of connections) {
+    const source = bands.get(connection.source)!;
+    const target = bands.get(connection.target)!;
+    const shape = shapeById.get(connection.target);
+    if (source.index + 1 !== target.index || shape === 'inout' || (shape === 'mux' && connection.targetHandle === 'in:S')) continue;
+    const wires = byGap.get(source.index) ?? [];
+    wires.push(connection);
+    byGap.set(source.index, wires);
+  }
+
+  // Give each wire between neighboring columns its own vertical segment in the clear gap.
+  const channels = new Map<Connection, number>();
+  for (const wires of byGap.values()) {
+    const start = bands.get(wires[0].source)!.right;
+    const end = bands.get(wires[0].target)!.left;
+    wires.forEach((wire, index) => channels.set(wire, start + (end - start) * (index + 1) / (wires.length + 1)));
+  }
+  return channels;
+}
+
+export function netlistGraph(module: YosysModule, modules: YosysNetlist['modules'] = {}) {
+  const nodes: SchematicNode[] = [];
+  const endpoints: Endpoint[] = [];
+  if (Object.keys(module.ports).length + Object.keys(module.cells).length > 500) throw Error('This module has more than 500 cells or ports. Open a smaller instance.');
+  for (const [name, port] of Object.entries(module.ports)) {
+    const id = `port:${name}`;
+    const terminal = pin(name, port);
+    const direction = port.direction === 'input' ? 'output' : port.direction === 'output' ? 'input' : 'inout';
+    nodes.push(makeNode(id, name, port.direction, { shape: port.direction, caption: terminal.range }, direction === 'output' ? [] : [terminal], direction === 'input' ? [] : [terminal]));
+    endpoints.push({ id, name, direction, bits: port.bits });
+  }
+  for (const [name, cell] of Object.entries(module.cells)) {
+    const id = `cell:${name}`;
+    const definition = Object.hasOwn(modules, cell.type) ? modules[cell.type] : undefined;
+    const symbol: Symbol = definition ? { shape: 'module', caption: yosysModuleLabel(cell.type, definition) } : cellSymbol(cell.type, cell.parameters);
+    const inputs: Pin[] = [];
+    const outputs: Pin[] = [];
+    for (const [terminal, bits] of Object.entries(cell.connections)) {
+      const direction = cell.port_directions[terminal] ?? 'input';
+      const item = pin(terminal, { ...definition?.ports[terminal], bits });
+      if (direction !== 'output') inputs.push(item);
+      if (direction !== 'input') outputs.push(item);
+      endpoints.push({ id, name: terminal, direction, bits });
+    }
+    inputs.sort((a, b) => Number(/^(CLK|C)$/.test(a.name)) - Number(/^(CLK|C)$/.test(b.name)));
+    nodes.push(makeNode(id, name, cell.type, symbol, inputs, outputs, definition ? cell.type : undefined));
+  }
+
+  const drivers = new Map<LogicBit, Endpoint[]>();
+  for (const endpoint of endpoints) {
+    if (endpoint.direction === 'input') continue;
+    for (const bit of new Set(endpoint.bits)) {
+      if (typeof bit === 'string') continue;
+      const sources = drivers.get(bit) ?? [];
+      sources.push(endpoint);
+      drivers.set(bit, sources);
+    }
+  }
+  const grouped = new Map<string, Connection>();
+  for (const target of endpoints) {
+    if (target.direction === 'output') continue;
+    for (const [lane, bit] of target.bits.entries()) {
+      if (typeof bit === 'string' && !drivers.has(bit)) {
+        const id = `constant:${bit}`;
+        nodes.push(makeNode(id, bit.toUpperCase(), 'constant', { shape: 'constant', caption: 'Logic constant' }, [], [pin('Y', { bits: [bit] })]));
+        drivers.set(bit, [{ id, name: 'Y', direction: 'output', bits: [bit] }]);
+      }
+      for (const source of drivers.get(bit) ?? []) {
+        if (source === target || (source.direction === 'inout' && target.direction === 'inout' && source.id > target.id)) continue;
+        const key = JSON.stringify([source.id, source.name, target.id, target.name]);
+        const edge = grouped.get(key) ?? { source: source.id, sourceHandle: `out:${source.name}`, target: target.id, targetHandle: `in:${target.name}`, bits: new Set<LogicBit>(), lanes: new Set<number>() };
+        edge.bits.add(bit);
+        edge.lanes.add(lane);
+        grouped.set(key, edge);
+        if (grouped.size > 4000) throw Error('This module has too many connections for the browser view.');
+      }
+    }
+  }
+
+  const connections = [...grouped.values()];
+  const channels = wireChannels(nodes, connections, layoutNodes(nodes, connections));
+  const nameOf = signalNames(module);
+  const edges = connections.map((connection, index) => {
+    const { bits, lanes, ...edge } = connection;
+    return {
+      id: `net:${index}`, ...edge, label: lanes.size > 1 ? String(lanes.size) : undefined,
+      data: { bits: [...bits], width: lanes.size, name: nameOf([...bits]), channel: channels.get(connection) },
+    };
+  });
+  return { nodes, edges };
 }

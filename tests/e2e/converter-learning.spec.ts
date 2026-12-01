@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { CircuitJsApi } from "../../lib/circuitjs";
 
 test("parts-only practice cannot simulate or submit an unwired reference solution", async ({ page }) => {
   const errors: string[] = [];
@@ -7,7 +8,7 @@ test("parts-only practice cannot simulate or submit an unwired reference solutio
     await page.goto(`/problems/${slug}`);
     const workspace = page.getByRole("region", { name: "CircuitJS schematic and simulation workspace", exact: true });
     await expect(workspace.locator('p[role="status"]')).toContainText(/Editor ready|Captured/, { timeout: 45_000 });
-    await workspace.getByText("Wiring guide", { exact: true }).click();
+    await expect(workspace.getByText("Connect the supplied parts to build the starter circuit.")).toBeVisible();
     await expect(workspace.getByText(/ground symbols|source −/).first()).toBeVisible();
     await workspace.getByRole("button", { name: "SPICE & grading", exact: true }).click();
     await expect(workspace.getByRole("button", { name: "Oscilloscope & FFT", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -39,4 +40,37 @@ test("converter lesson connects its block explanation to named comparator probes
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(601);
   await blocks.screenshot({ path: ".tmp/converter-blocks.png" });
   expect(errors).toEqual([]);
+});
+
+test("the sample-and-hold switch uses its control voltage to open and close", async ({ page }) => {
+  await page.goto('/problems/sample-hold-droop');
+  const workspace = page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true });
+  await expect(workspace.getByRole('button', { name: 'Add analog switch', exact: true })).toBeEnabled({ timeout: 45000 });
+  await workspace.getByText('Analog switch controls', { exact: true }).click();
+  await expect(workspace.getByText(/Drive CTRL with a clock or a logic input/)).toBeVisible();
+  const native = page.frameLocator('iframe[title="CircuitJS schematic editor"]');
+  const states = await native.locator('body').evaluate(() => {
+    type Renderer = { canDraw: (element: unknown) => boolean };
+    const frame = window as unknown as { CircuitJS1: CircuitJsApi; AnaCodeKiCad: Renderer };
+    const api = frame.CircuitJS1;
+    const analogSwitch = api.getElements().find(element => element.getType() === 'AnalogSwitchElm')!;
+    const drawnByCatalog = frame.AnaCodeKiCad.canDraw(analogSwitch);
+    api.setSimRunning(false);
+    api.resetSimulation?.();
+    api.setSimRunning(true);
+    const settle = (time: number) => {
+      for (let count = 0; count < 400 && api.getTime() < time; count++) api.stepSimulation?.(256, 12);
+      return { time: api.getTime(), control: analogSwitch.getVoltage(2), state: analogSwitch.getInfo()[1] };
+    };
+    const track = settle(.0005), hold = settle(.0011);
+    api.setSimRunning(false);
+    return { drawnByCatalog, track, hold };
+  });
+  expect(states.drawnByCatalog).toBe(true);
+  expect(states.track.time).toBeGreaterThanOrEqual(.0005);
+  expect(states.track.control).toBeCloseTo(5);
+  expect(states.track.state).toBe('closed');
+  expect(states.hold.time).toBeGreaterThanOrEqual(.0011);
+  expect(states.hold.control).toBeCloseTo(0);
+  expect(states.hold.state).toBe('open');
 });

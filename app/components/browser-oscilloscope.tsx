@@ -15,6 +15,7 @@ import {
 } from "react";
 import { Activity, Download, Eye, EyeOff, Layers, Maximize2, Minimize2, RotateCcw, SlidersHorizontal, Zap } from "lucide-react";
 import { crossings, interpolateWaveform, measureWaveform } from "../../lib/waveform-analysis";
+import { formatEngineering } from "../../lib/engineering";
 import { probeColor } from "../../lib/probe-colors";
 import { rectangleView, nearestPlotTrace, instrumentTraceColor, fitTimeWindow, stackedTraceOffsets, instrumentWheelGesture, zoomPlotBounds, type PlotPoint, type TimeWindowMode } from "../../lib/instrument-interactions";
 import { useInstrumentTheme, useTraceAppearance, useInstrumentPanel, useTraceSelection } from "./instrument-state";
@@ -74,8 +75,11 @@ export interface BrowserOscilloscopeProps {
   title?: string;
   height?: number;
   className?: string;
-  markers?: {x:number;y:number;label:string}[];
+  markers?: { x: number; y: number; label: string; traceId?: string }[];
   initialXRange?: readonly [number, number];
+  viewportRevision?: string;
+  /** Limit the automatic display span while retaining the measured samples. */
+  maxAutoYSpan?: number;
   initialXPerDivision?: OscilloscopeScale;
   initialYPerDivision?: OscilloscopeScale;
   initialTrigger?: Partial<OscilloscopeTrigger>;
@@ -133,7 +137,7 @@ export function BrowserOscilloscope(props: BrowserOscilloscopeProps) {
   const instrumentId = props.instrumentId ?? id;
   return <div hidden={panel.hidden} data-trace-layout={layout}>
     {props.traces.length > 1 && <label style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, padding: '4px 6px', fontSize: 11, color: 'var(--muted)' }}>Traces<select aria-label={(props.title ?? 'Oscilloscope') + ' trace layout'} value={layout} onChange={event => { panel.restore(); setLayout(event.target.value as typeof layout); }} style={styles.select}><option value="overlap">Overlap</option><option value="separate">Separate</option></select></label>}
-    {layout === 'separate' && props.traces.length > 1 ? props.traces.map(trace => <OscilloscopePlot key={trace.id} {...props} instrumentId={instrumentId + ':' + trace.id} traces={[trace]} title={(props.title ?? 'Oscilloscope') + ' · ' + trace.name} height={280}/>) : <OscilloscopePlot {...props} instrumentId={instrumentId}/>}
+    {layout === 'separate' && props.traces.length > 1 ? props.traces.map(trace => <OscilloscopePlot key={trace.id + ':' + (props.viewportRevision ?? '')} {...props} instrumentId={instrumentId + ':' + trace.id} traces={[trace]} title={(props.title ?? 'Oscilloscope') + ' · ' + trace.name} height={280}/>) : <OscilloscopePlot key={props.viewportRevision} {...props} instrumentId={instrumentId}/>}
   </div>;
 }
 
@@ -151,6 +155,7 @@ function OscilloscopePlot({
   className,
   initialXRange,
   markers,
+  maxAutoYSpan,
   initialXPerDivision = "auto",
   initialYPerDivision = "auto",
   initialTrigger,
@@ -263,17 +268,18 @@ function OscilloscopePlot({
       if (trace.measurements.maximum !== null) maximum = Math.max(maximum, trace.measurements.maximum + trace.displayOffset);
     }
     if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) return { minimum: -1, maximum: 1 };
-    const rawSpan = Math.max(maximum - minimum, Math.max(Math.abs(minimum), Math.abs(maximum), 1) * 1e-9);
     if (yPerDivision !== null) {
       const center = yCenter ?? (minimum + maximum) / 2;
       const span = yPerDivision * VERTICAL_DIVISIONS;
       return { minimum: center - span / 2, maximum: center + span / 2 };
     }
+    const displayMinimum = maxAutoYSpan === undefined ? minimum : Math.max(minimum, maximum - maxAutoYSpan);
+    const rawSpan = Math.max(maximum - displayMinimum, Math.max(Math.abs(displayMinimum), Math.abs(maximum), 1) * 1e-9);
     // A numerical spectrum floor can span hundreds of dB. Cap display padding
     // so a physical -5 dB peak is not topped by a misleading +25 dB axis label.
     const padding = domain === 'frequency' && yUnit === 'dB' ? Math.min(6, rawSpan * 0.1) : rawSpan * 0.1;
-    return { minimum: minimum - padding, maximum: maximum + padding };
-  }, [preparedTraces, yPerDivision, yCenter, domain, yUnit]);
+    return { minimum: displayMinimum - padding, maximum: maximum + padding };
+  }, [preparedTraces, yPerDivision, yCenter, domain, yUnit, maxAutoYSpan]);
 
   useEffect(() => {
     const canvas = canvasRef.current; if (!canvas) return;
@@ -402,11 +408,29 @@ function OscilloscopePlot({
       context.beginPath(); context.moveTo(plot.left, y); context.lineTo(plot.left + plot.width, y); context.stroke();
     }
     context.restore();
-    if(markers) {context.save();context.font='11px system-ui,sans-serif';context.fillStyle=theme==='dark'?'#f3cf6a':'#854d0e';context.strokeStyle=context.fillStyle;
-      markers.forEach((marker,index)=>{const transformed=transformX(marker.x,effectiveXScale);if(transformed<xView.minimum||transformed>xView.maximum||marker.y<yBounds.minimum||marker.y>yBounds.maximum)return;
-        const px=plot.left+(transformed-xView.minimum)/(xView.maximum-xView.minimum)*plot.width,py=plot.top+(1-(marker.y-yBounds.minimum)/(yBounds.maximum-yBounds.minimum))*plot.height;
-        context.beginPath();context.arc(px,py,4,0,Math.PI*2);context.stroke();const textWidth=context.measureText(marker.label).width;context.fillText(marker.label,Math.max(plot.left,Math.min(px+6,plot.left+plot.width-textWidth)),plot.top+14+index*14);
-      });context.restore();}
+    if (markers) {
+      context.save();
+      context.font = '11px system-ui,sans-serif';
+      context.fillStyle = theme === 'dark' ? '#f3cf6a' : '#854d0e';
+      context.strokeStyle = context.fillStyle;
+      let row = 0;
+      for (const marker of markers) {
+        const trace = marker.traceId ? preparedTraces.find(candidate => candidate.id === marker.traceId) : undefined;
+        if (marker.traceId && !trace) continue;
+        const y = marker.y + (trace?.displayOffset ?? 0);
+        const frequency = transformX(marker.x, effectiveXScale);
+        if (frequency < xView.minimum || frequency > xView.maximum || y < yBounds.minimum || y > yBounds.maximum) continue;
+        const px = plot.left + (frequency - xView.minimum) / (xView.maximum - xView.minimum) * plot.width;
+        const py = plot.top + (1 - (y - yBounds.minimum) / (yBounds.maximum - yBounds.minimum)) * plot.height;
+        context.beginPath();
+        context.arc(px, py, 4, 0, Math.PI * 2);
+        context.stroke();
+        const textWidth = context.measureText(marker.label).width;
+        context.fillText(marker.label, Math.max(plot.left, Math.min(px + 6, plot.left + plot.width - textWidth)), plot.top + 14 + row * 14);
+        if (++row >= 4) break;
+      }
+      context.restore();
+    }
   }, [
     markers,
     boundedHeight,
@@ -1106,12 +1130,14 @@ function drawAxes(
     context.fillText(formatQuantity(value, yUnit), plot.left - 9, y);
   }
   context.textBaseline = "top";
-  for (let division = 0; division <= HORIZONTAL_DIVISIONS; division += 2) {
-    const ratio = division / HORIZONTAL_DIVISIONS;
-    const transformed = xView.minimum + ratio * (xView.maximum - xView.minimum);
-    const value = inverseTransformX(transformed, xScale);
-    context.textAlign = division === 0 ? "left" : division === HORIZONTAL_DIVISIONS ? "right" : "center";
-    context.fillText(formatQuantity(value, xUnit), plot.left + ratio * plot.width, plot.top + plot.height + 10);
+  const tickCount = plot.width >= 320 ? 5 : 2;
+  const ticks = Array.from({ length: tickCount + 1 }, (_, index) => inverseTransformX(
+    xView.minimum + index / tickCount * (xView.maximum - xView.minimum), xScale,
+  ));
+  for (const [index, value] of ticks.entries()) {
+    const spacing = Math.min(value - (ticks[index - 1] ?? -Infinity), (ticks[index + 1] ?? Infinity) - value);
+    context.textAlign = index === 0 ? "left" : index === tickCount ? "right" : "center";
+    context.fillText(formatQuantity(value, xUnit, spacing), plot.left + index / tickCount * plot.width, plot.top + plot.height + 10);
   }
   context.restore();
 }
@@ -1282,7 +1308,8 @@ function safeColor(value: string | undefined, fallback: string) {
   return value && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 }
 
-function formatQuantity(value: number, unit: string) {
+function formatQuantity(value: number, unit: string, tickSpacing?: number) {
+  if (unit === "dB") return formatEngineering(value, unit);
   if (!Number.isFinite(value)) return "—";
   if (value === 0) return `0 ${unit}`.trim();
   const absolute = Math.abs(value);
@@ -1299,7 +1326,9 @@ function formatQuantity(value: number, unit: string) {
   ];
   const selected = prefixes.find((prefix) => absolute >= prefix.threshold) ?? { scale: 1e-15, symbol: "f" };
   const scaled = value / selected.scale;
-  const decimals = Math.abs(scaled) >= 100 ? 0 : Math.abs(scaled) >= 10 ? 1 : 2;
+  const defaultDecimals = Math.abs(scaled) >= 100 ? 0 : Math.abs(scaled) >= 10 ? 1 : 2;
+  const tickDecimals = tickSpacing && tickSpacing > 0 ? clamp(Math.ceil(Math.log10(selected.scale / tickSpacing)), 0, 9) : 0;
+  const decimals = Math.max(defaultDecimals, tickDecimals);
   return `${Number(scaled.toFixed(decimals))} ${selected.symbol}${unit}`.trim();
 }
 

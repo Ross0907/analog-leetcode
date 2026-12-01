@@ -12,7 +12,7 @@ test('HDL columns resize independently, persist, and lock protects the timeline'
   const resized=Number(await pane.getAttribute('aria-valuenow')),nameWidth=Number(await columns.getAttribute('aria-valuenow'));
   await columns.focus();await columns.press('Shift+ArrowRight');await expect.poll(async()=>Number(await columns.getAttribute('aria-valuenow'))).toBe(nameWidth+40);
   await expect(pane).toHaveAttribute('aria-valuenow',String(resized));
-  await page.getByRole('button',{name:'Signal options: tb.count'}).click({button:'right'});await page.getByRole('menuitemradio',{name:'Unsigned decimal',exact:true}).click();
+  await page.getByRole('button',{name:'Select signal: tb.count'}).click({button:'right'});await page.getByRole('menuitemradio',{name:'Unsigned decimal',exact:true}).click();
   await expect(page.getByLabel('Value of tb.count',{exact:true})).toHaveText('0');
   await expect(page.locator('.wd-values title').first()).toHaveText('0');
   const input=page.getByRole('textbox',{name:'Waveform cursor position'});await input.fill('12 ns');await input.press('Enter');await expect(page.getByLabel('Value of tb.count',{exact:true})).toHaveText('5');
@@ -54,7 +54,7 @@ test('HDL waveform values use the real cursor sample with radix, analog, themes 
     await timeline.click({position:{x:geometry.side+(geometry.width-geometry.side)*fraction,y:65}});
   };
   await moveCursor(11/50);await expect(value).toHaveText('80');
-  const signal=viewer.getByRole('button',{name:'Signal options: tb.q',exact:true});
+  const signal=viewer.getByRole('button',{name:'Select signal: tb.q',exact:true});
   for(const [label,expected]of [['Binary','10000000'],['Octal','200'],['Unsigned decimal','128'],['Signed decimal','-128'],['ASCII','"\\x80"'],['Hexadecimal','80']]){
     await signal.click({button:'right'});await viewer.getByRole('menuitemradio',{name:label,exact:true}).click();await expect(value).toHaveText(expected);
   }
@@ -79,7 +79,8 @@ test('HDL waveform values use the real cursor sample with radix, analog, themes 
   await viewer.getByRole('menu').press('End');await expect(viewer.getByRole('menuitemradio',{name:'Analog · signed',exact:true})).toBeFocused();
   await page.screenshot({path:'artifacts/qa/hdl-viewer-radix-menu.png'});
   await viewer.getByRole('menu').press('Escape');
-  const before=await value.innerText();await signal.click();await viewer.getByRole('menu').press('Escape');
+  const before=await value.innerText();await signal.click();await expect(viewer.getByRole('menu')).toHaveCount(0);
+  await expect(signal).toHaveAttribute('aria-pressed','true');
   await expect(value).toHaveText(before);
   await timeline.focus();for(let i=0;i<8;i++)await timeline.press('Alt+,');
   expect(await timeline.evaluate(node=>{
@@ -91,7 +92,7 @@ test('HDL waveform values use the real cursor sample with radix, analog, themes 
   await page.setViewportSize({width:390,height:844});
   expect(await timeline.evaluate(node=>{const side=node.querySelector('.signal-pane')!.getBoundingClientRect();return side.width<node.clientWidth*.6;})).toBeTruthy();
   await page.screenshot({path:'artifacts/qa/hdl-viewer-mobile.png'});
-  await signal.click();
+  await signal.click({button:'right'});
   expect(await viewer.getByRole('menu').evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.top>=0&&box.right<=innerWidth&&box.bottom<=innerHeight;})).toBeTruthy();
   await page.screenshot({path:'artifacts/qa/hdl-viewer-mobile-menu.png'});
   expect(errors).toEqual([]);
@@ -116,7 +117,7 @@ test('HDL viewer handles zero-time values and scrolls signal rows without moving
   const markup='$timescale 1 ns $end\n$scope module tb $end\n$var wire 32 ! markup $end\n$upscope $end\n$enddefinitions $end\n#0\nb'+(0x3c672f3e).toString(2)+' !\n#10\n';
   await page.evaluate(vcd=>window.postMessage({type:'anacode-vcd',vcd},location.origin),markup);
   await expect(page.getByLabel('Value of tb.markup',{exact:true})).toHaveText('3c672f3e');
-  await page.getByRole('button',{name:'Signal options: tb.markup',exact:true}).click();
+  await page.getByRole('button',{name:'Select signal: tb.markup',exact:true}).click({button:'right'});
   await page.getByRole('menuitemradio',{name:'ASCII',exact:true}).click();
   await expect(page.getByLabel('Value of tb.markup',{exact:true})).toHaveText('"<g/>"');
   await expect(page.locator('.wd-values title')).toHaveText('"<g/>"');

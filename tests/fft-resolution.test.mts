@@ -43,6 +43,14 @@ test('center selected peak is an honest symmetric display crop on linear and log
   assert.deepEqual(spectrum, copy); assert.equal(centeredSpectrumSpan({ ...spectrum, displayPeakFrequency: null }), null);
 });
 
+test('high-resolution peak view keeps real neighboring bins readable in a narrow crop', () => {
+  const spectrum = tone(131072, 65536), peak = spectrum.displayPeakFrequency!;
+  const linear = centeredSpectrumSpan(spectrum)!, log = centeredSpectrumSpan(spectrum, true)!;
+  assert.ok(Math.abs((linear.stop - linear.start) / spectrum.binWidth - 32) < 1e-9);
+  assert.ok(log.stop - log.start <= linear.stop - linear.start);
+  assert.ok(Math.abs(Math.sqrt(log.start * log.stop) - peak) < 1e-9);
+});
+
 test('centering remains available above the metric bandwidth limit without inventing space beyond Nyquist', () => {
   const length = 8192, time = Array.from({ length }, (_, i) => i / length);
   for (const frequency of [length / 4, length / 2 - 1]) {
