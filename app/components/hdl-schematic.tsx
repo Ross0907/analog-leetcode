@@ -190,6 +190,7 @@ export function HdlSchematic({ design }: { design: string }) {
     ...node,
     width: node.data.width,
     height: node.data.height,
+    measured: { width: node.data.width, height: node.data.height },
     data: node.data.moduleType ? { ...node.data, openInstance: () => openInstance(node.data.label, node.data.moduleType) } : node.data,
   }));
   const highlightedBits = new Set(activeNet?.bits);

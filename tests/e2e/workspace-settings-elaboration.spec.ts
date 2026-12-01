@@ -94,6 +94,14 @@ test('HDL follows instance paths through real parameterized nested modules',asyn
   await expect(schematic.locator('[data-net-junction]')).toHaveCount(2);
   const bubble=schematic.locator('[data-symbol="not"] circle');
   await expect(bubble).toBeVisible();
+  const bypass=schematic.getByLabel('both, 1 bit',{exact:true}).locator('path.react-flow__edge-path');
+  await expect.poll(()=>bypass.evaluate((wire:SVGPathElement)=>{
+    const obstacle=wire.closest('.react-flow')!.querySelector('[data-symbol="not"]')!.getBoundingClientRect();
+    const transform=wire.getScreenCTM()!;
+    const length=wire.getTotalLength();
+    return Array.from({length:101},(_,index)=>wire.getPointAtLength(length*index/100).matrixTransform(transform))
+      .some(({x,y})=>x>obstacle.left+2 && x<obstacle.right-2 && y>obstacle.top+2 && y<obstacle.bottom-2);
+  })).toBe(false);
   const proportions=async()=>bubble.evaluate(element=>{
     const {width,height}=element.getBoundingClientRect();
     return {width,ratio:width/height};
