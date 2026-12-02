@@ -103,24 +103,28 @@ test('native probes can be placed on the schematic and saved with an interoperab
 test('grading reads fresh native electrical values and connectivity', async ({ page }) => {
   await page.goto('/problems/precision-voltage-divider'); const frame = await nativeEditor(page);
   await page.getByLabel('Workspace layout', { exact: true }).selectOption('tabs');
-  await page.getByRole('button', { name: 'SPICE & grading', exact: true }).click();
+  await page.getByRole('button', { name: 'SPICE settings', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Oscilloscope & FFT', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('SPICE analysis source', { exact: true })).toHaveValue('schematic');
   await page.getByLabel('Schematic analysis type', { exact: true }).selectOption('operating-point');
   await page.getByRole('button', { name: 'Run simulation', exact: true }).click();
   await expect(page.locator('.op-grid')).toContainText('2.5 V', { timeout: 45_000 });
-  // A later edit must be read again by Check, without requiring a prepared snapshot.
+  await page.getByRole('button', { name: 'Schematic', exact: true }).click();
+  // A later edit must be read again when submitting directly from the schematic.
   const edits = await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().filter((element) => element.getType() === 'ResistorElm').map((element) => element.setEditableValue('12k')));
   expect(edits).toEqual([null, null]);
   const gradeResponse = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/grade' && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Check fixed topology' }).click();
+  const submit = page.getByRole('button', { name: 'Submit circuit', exact: true });
+  await expect(submit).toBeInViewport();
+  await submit.click();
   const response = await gradeResponse;
   const submitted = response.request().postDataJSON().circuitDocument as { components: Array<{ kind: string; parameters: { resistanceOhm?: number } }> };
   expect(submitted.components.filter((component) => component.kind === 'resistor').map((component) => component.parameters.resistanceOhm)).toEqual([12000, 12000]);
   const result = await response.json();
   expect(response.status(), `Grading API returned ${response.status()}: ${JSON.stringify(result)}`).toBe(200);
   expect(result.passed).toBe(true);
-  await expect(page.getByText('Fixed-topology check passed', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.grade-card.passed')).toContainText('Guest result.', { timeout: 20_000 });
+  await expect(page.locator('.grade-card.passed')).toBeInViewport();
 });
 
 test('invalid imports show an actionable error and retain the native circuit', async ({ page }) => {
@@ -141,7 +145,7 @@ test('invalid imports show an actionable error and retain the native circuit', a
 
 test('the supplied Sallen-Key SPICE model produces real Bode instruments', async ({ page }) => {
   await page.goto('/problems/sallen-key-q'); await nativeEditor(page);
-  await page.getByRole('button', { name: 'SPICE & grading', exact: true }).click();
+  await page.getByRole('button', { name: 'SPICE settings', exact: true }).click();
   await page.getByLabel('SPICE analysis source', { exact: true }).selectOption('deck');
   await expect(page.getByText('This is a separate SPICE example or custom deck. Schematic edits are not reflected in this analysis.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Run simulation', exact: true }).click();

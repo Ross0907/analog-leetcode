@@ -95,7 +95,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
               <div><strong>{challenge.judge ? "Automated checks available" : "Simulation practice available"}</strong><p>{challenge.judge ? "Submit your circuit to check its connections, component values, and design requirements. Sign in to save graded progress." : challenge.solution ? "Calculate your answer, compare it with the simulation, then check your calculation above." : "Explore the stated model with probes and compare your measurements against the design objective."}</p></div>
             </div>
             <div className="brief-section">
-              <Link className="button button-small button-quiet" href={`/contribute?kind=solution&track=analog&problem=${challenge.slug}`}>Submit a solution</Link>
+              <Link className="button button-small button-quiet" href={`/contribute?kind=solution&track=analog&problem=${challenge.slug}`}>Share a written solution for review</Link>
             </div>
           </div>
         </section>

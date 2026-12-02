@@ -1,7 +1,9 @@
 "use client";
 import { automaticFftCapture } from '../../lib/fft-quality';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Download, FolderOpen, MousePointer2, Pause, Play, Radio, RotateCcw, Save, Trash2, Waves } from 'lucide-react';
+import { Download, FolderOpen, MousePointer2, Pause, Play, Radio, RotateCcw, Save, Share2, Trash2, Waves } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { stageAnalogContributionCircuit } from '../../lib/analog-contribution-draft';
 import { captureCircuitJs, circuitJsElementName, circuitJsNodeOptions, CIRCUITJS_PROBE_COLORS, MAX_CIRCUITJS_PROBES, readCircuitJsProbe, supportsCircuitJsCurrent, validateCircuitJsText, type CircuitJsApi, type CircuitJsElement, type CircuitJsProbe } from '../../lib/circuitjs';
 import { CIRCUITJS_LAB_STARTER } from '../../lib/circuitjs-starters';
 import type { SimulationPayload } from '../../lib/simulator-contract';
@@ -41,6 +43,7 @@ function startsWithNativeCapture(type: NativeAnalysisSettings['type'], starterTy
 }
 
 export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUITJS_LAB_STARTER, storageKey = 'lab', modelNote, onPrepareGrading, analysis, recommendedProbes, wiringInstructions, analysisDefaults, preferredInstrument, designChecks, acquisitionMode }: { fillWindow?: boolean; initialCircuit?: string; storageKey?: string; modelNote?: string; onPrepareGrading?: (document: CircuitDocument, deck: string) => void; analysis?: AnalysisConfig; recommendedProbes?: readonly string[]; wiringInstructions?: readonly string[]; analysisDefaults?: Partial<NativeAnalysisSettings>; preferredInstrument?: 'scope' | 'logic' | 'dc'; designChecks?: readonly DesignCheck[]; acquisitionMode?: 'restart-record' | 'live' }) {
+  const router = useRouter();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const apiRef = useRef<CircuitJsApi | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,6 +62,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState('Loading the CircuitJS editor…');
   const [error, setError] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const [elements, setElements] = useState<CircuitJsElement[]>([]);
   const [probes, setProbes] = useState<CircuitJsProbe[]>([]);
   const [primaryProbeId, setPrimaryProbeId] = useState<string | null>(null);
@@ -76,6 +80,8 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const [fftLength, setFftLength] = useState<number | undefined>();
   const [spiceRunRequest, setSpiceRunRequest] = useState(0);
   const [spiceRunning, setSpiceRunning] = useState(false);
+  const [gradeAction, setGradeAction] = useState<HTMLDivElement | null>(null);
+  const [gradeFeedback, setGradeFeedback] = useState<HTMLDivElement | null>(null);
   const [values, setValues] = useState<Record<string, number>>({});
   const [mode, setMode] = useState<'edit' | 'voltage' | 'current'>('edit');
   const [selectedNode, setSelectedNode] = useState('');
@@ -508,6 +514,12 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       apiRef.current = null;
     };
   }, [initialCircuit, storageKey, recommendedKey, currentStarterRevision, starterAnalysisType]);
+  function storeCircuitDraft(api: CircuitJsApi, circuit: string) {
+    const nativeElements = api.getElements();
+    const saved: SavedCircuit = { version: 1, circuit, starterRevision: currentStarterRevision, duration: Number(duration), samples: Number(samples), analysisSettings: settingsRef.current, probes: probesRef.current.map(({ element, ...probe }) => ({ ...probe, elementIndex: nativeElements.indexOf(element) })) };
+    try { localStorage.setItem(`anacode:circuitjs:${storageKey}`, JSON.stringify(saved)); }
+    catch { throw new Error('Browser storage is full or unavailable. Export the circuit to keep a copy.'); }
+  }
   function saveCircuit(download: boolean) {
     const api = apiRef.current; if (!api) return;
     const circuit = api.exportCircuit();
@@ -517,10 +529,23 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       setStatus('CircuitJS circuit exported. It opens in this editor or upstream CircuitJS.');
       return;
     }
-    const nativeElements = api.getElements();
-    const saved: SavedCircuit = { version: 1, circuit, starterRevision: currentStarterRevision, duration: Number(duration), samples: Number(samples), analysisSettings: settingsRef.current, probes: probesRef.current.map(({ element, ...probe }) => ({ ...probe, elementIndex: nativeElements.indexOf(element) })) };
-    try { localStorage.setItem(`anacode:circuitjs:${storageKey}`, JSON.stringify(saved)); setStatus('Circuit and probes saved in this browser.'); }
-    catch { setError('Browser storage is full or unavailable. Export the circuit to keep a copy.'); }
+    try { storeCircuitDraft(api, circuit); setStatus('Circuit and probes saved in this browser.'); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save the circuit.'); }
+  }
+  function openCircuitContribution() {
+    const api = apiRef.current;
+    if (!api) return;
+    const problem = analysis?.challengeSlug;
+    const kind = problem ? 'solution' : 'question';
+    setShareError(null);
+    try {
+      const circuit = api.exportCircuit();
+      stageAnalogContributionCircuit(kind, problem, circuit);
+      storeCircuitDraft(api, circuit);
+      const query = new URLSearchParams({ kind, track: 'analog', circuit: 'draft' });
+      if (problem) query.set('problem', problem);
+      router.push(`/contribute?${query}`);
+    } catch (cause) { setShareError(cause instanceof Error ? cause.message : 'Could not attach the current circuit.'); }
   }
   async function capture(record = { duration: Number(duration), samples: Number(samples), settleDuration: settingsRef.current.settleDuration ?? 0 }) {
     const api = apiRef.current; if (!api) return;
@@ -620,12 +645,16 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     <div className={styles.toolbar}>
       <button type="button" aria-pressed={tab === 'editor'} onClick={() => navigate('editor')}><MousePointer2 size={16}/> Schematic</button>
       <button type="button" aria-pressed={tab === 'instruments'} onClick={() => navigate('instruments')}><Waves size={16}/> Oscilloscope &amp; FFT</button>
-      {analysis && <button type="button" aria-label="SPICE & grading" onClick={() => navigate('analysis')}>SPICE &amp; grading</button>}
+      {analysis && <button type="button" onClick={() => navigate('analysis')}>SPICE settings</button>}
       <label className={styles.layoutControl}>Layout<select aria-label="Workspace layout" value={layout} onChange={(event) => setLayout(event.target.value as typeof layout)}><option value="tabs">Tabs</option><option value="stacked">Stacked</option><option value="split">Side by side</option></select></label>
       <span className={styles.spacer}/>
       <button type="button" disabled={!ready || capturing} onClick={() => { apiRef.current?.setSimRunning(!running); setRunning(!running); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Run'}</button>
       <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(false)}><Save size={15}/> Save</button>
+      {analysis?.judge && <div className={styles.gradeAction} ref={setGradeAction}/>}
       <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(true)}><Download size={15}/> Export</button>
+      {(analysis?.challengeSlug || fillWindow) && <button type="button" disabled={!ready || capturing} onClick={openCircuitContribution}>
+        <Share2 size={15} aria-hidden="true" /> {analysis?.challengeSlug ? 'Share circuit for review' : 'Propose a question with this circuit'}
+      </button>}
       <button type="button" disabled={!ready || capturing} onClick={() => inputRef.current?.click()}><FolderOpen size={15}/> Open</button>
       <button type="button" disabled={!ready || capturing} onClick={restoreStarter}><RotateCcw size={15}/> Restore starter</button>
       <input ref={inputRef} type="file" accept=".txt,.circuitjs,.xml" hidden onChange={async (event) => {
@@ -633,6 +662,8 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         try { if (file.size > 2_000_000) throw new Error('Choose a circuit smaller than 2 MB.'); const text = neutralCircuitJsPresentation(validateCircuitJsText(await file.text())); updateProbes([]); setPayload(null); previousElementsRef.current = []; settingsRef.current = { ...settingsRef.current, models: {}, sourceOverrides: {}, acSource: undefined, dcSource: undefined }; setAnalysisSettings(settingsRef.current); apiRef.current?.importCircuit(text, false); apiRef.current?.setSimRunning(true); setError(null); setStatus('Circuit imported.'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Import failed.'); } event.target.value = '';
       }}/>
     </div>
+    {shareError && <p className={`${styles.error} ${styles.shareError}`} role="alert">{shareError}</p>}
+    {analysis?.judge && <div className={styles.gradeFeedback} aria-live="polite" aria-atomic="true" ref={setGradeFeedback}/>}
     {updatedStarter && <div className={styles.starterNotice}><span>An updated starter is available. Your saved circuit is open.</span><button type="button" disabled={!ready || capturing} onClick={restoreStarter}>Load updated starter</button><button type="button" onClick={() => setUpdatedStarter(false)}>Keep my circuit</button></div>}
     {modelNote && <details className={styles.wiringSteps}><summary>Model notes</summary><p>{modelNote}</p></details>}
     {wiringInstructions && <details className={styles.wiringSteps} open><summary>Wiring guide</summary><p>Connect the supplied parts to build the starter circuit.</p><ol>{wiringInstructions.map((step) => <li key={step}>{step}</li>)}</ol></details>}
@@ -700,6 +731,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       {displayedPayload ? <ScopeResult payload={displayedPayload} preferredInstrument={preferredInstrument === 'dc' ? 'dc' : 'scope'} recordDuration={Number(duration)+(analysisSettings.settleDuration??0)} onMaximizedChange={setInstrumentMaximized} view={instrumentView} onViewChange={setInstrumentView} fftQuality={fftQuality} onFftQualityChange={resultSource==='spice' && !spiceLinked ? undefined : changeFftQuality} fftBusy={capturing||spiceRunning} fftLength={fftLength} onFftLengthChange={setFftLength} selectedTraceIds={resultSource==='spice' ? selectedSpiceTraceIds.length ? selectedSpiceTraceIds : selectedTraceId ? [selectedTraceId] : [] : selectedProbeIds} selectedTraceId={selectedTraceId} onSelectTrace={selectTrace} onRequestCapture={resultSource==='spice' && !spiceLinked ? undefined : requestFftCapture}/> : <div className={styles.empty}><Waves size={30}/><strong>{spiceRunning ? 'Simulating the current circuit…' : resultSource === 'spice' ? analysisAction : 'Watch your circuit respond'}</strong><p>{resultSource === 'spice' ? analysisSettings.type === 'ac-sweep' ? 'Run the AC sweep above. Bode magnitude and phase will appear here.' : analysisSettings.type === 'dc-sweep' ? 'Run the DC sweep above. The source-to-output transfer curve will appear here.' : 'Run the selected analysis above to display its results here.' : 'Set Duration and Samples / probe above, then capture all enabled probes together. Scope, FFT and logic use that same measured record.'}</p></div>}</div>
     {analysis && <div ref={analysisRef} className={styles.analysisPane}>
       <SimulationConsole {...analysis} prepareCircuit={prepareCircuit} prepareGrading={analysis.judge ? prepareGrading : undefined} onResult={acceptSpiceResult} onRunningChange={setSpiceRunning} onError={setError} runRequest={spiceRunRequest} runRequestSource="schematic" hideWaveforms compact getCurrentInvalidationKey={currentInvalidationKey} invalidationKey={JSON.stringify([nativeApi?.getCircuitRevision?.() ?? circuitVersion, analysisSettings, duration, samples])}
+        gradePlacement={analysis.judge ? { action: gradeAction, feedback: gradeFeedback, disabled: !ready || capturing } : undefined}
         settingsSlot={<NativeAnalysisControls api={nativeApi} settings={{ ...analysisSettings, duration: Number(duration), samples: Number(samples) }} onChange={setAnalysisSettings} onApplySource={applySource} section="sources"/>}/>
       {modelNotes.map(note => <p className={styles.note} key={note}>{note}</p>)}
     </div>}

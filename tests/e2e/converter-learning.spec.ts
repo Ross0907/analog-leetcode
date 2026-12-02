@@ -10,14 +10,15 @@ test("parts-only practice cannot simulate or submit an unwired reference solutio
     await expect(workspace.locator('p[role="status"]')).toContainText(/Editor ready|Captured/, { timeout: 45_000 });
     await expect(workspace.getByText("Connect the supplied parts to build the starter circuit.")).toBeVisible();
     await expect(workspace.getByText(/ground symbols|source −/).first()).toBeVisible();
-    await workspace.getByRole("button", { name: "SPICE & grading", exact: true }).click();
+    await workspace.getByRole("button", { name: "SPICE settings", exact: true }).click();
     await expect(workspace.getByRole("button", { name: "Oscilloscope & FFT", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("combobox", { name: "SPICE analysis source", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Run simulation", exact: true }).click();
     await expect(workspace.getByRole("alert")).toContainText(/wire|not connected|output junction/i);
     await expect(page.locator(".result-footer")).toHaveCount(0);
-    await page.getByRole("button", { name: "Check fixed topology", exact: true }).click();
-    await expect(page.locator(".grade-card.failed")).toContainText(/wire|not connected|output junction/i);
+    await page.getByRole("button", { name: "Submit circuit", exact: true }).click();
+    await expect(page.locator(".grade-card.submission-issue")).toContainText(/wire|not connected|output junction/i);
+    await expect(page.locator(".grade-score")).toHaveCount(0);
     await expect(page.locator(".grade-card.passed")).toHaveCount(0);
   }
   expect(errors).toEqual([]);

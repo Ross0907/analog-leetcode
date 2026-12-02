@@ -46,7 +46,7 @@ export async function POST(request: Request) {
         if (!sameSubmission(existing, parsed.data.problemSlug, parsed.data.problemVersion, solutionJson)) {
           return json({ error: "That idempotency key already belongs to a different submission." }, 409);
         }
-        return json({ ...storedGrade(existing.resultJson, result), persisted: true, replayed: true }, 200);
+        return json({ ...storedGrade(existing.resultJson, result), authenticated: true, persisted: true, replayed: true }, 200);
       }
 
       const userWrite = db.insert(users).values({
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
           if (!sameSubmission(raced, parsed.data.problemSlug, parsed.data.problemVersion, solutionJson)) {
             return json({ error: "That idempotency key already belongs to a different submission." }, 409);
           }
-          return json({ ...storedGrade(raced.resultJson, result), persisted: true, replayed: true }, 200);
+          return json({ ...storedGrade(raced.resultJson, result), authenticated: true, persisted: true, replayed: true }, 200);
         }
       } catch {
         // Fall through to a non-persisted practice result. Do not log user data.
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
     }
   }
 
-  return json({ ...result, persisted }, 200);
+  return json({ ...result, authenticated: Boolean(user), persisted }, 200);
 }
 
 async function enforceRateLimit(request: Request): Promise<Response | null> {

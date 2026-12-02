@@ -37,3 +37,26 @@
 .resultHeading h2{font-family:inherit;font-size:12px;font-weight:600;line-height:1.5;margin:0}
 .timeCaptureControls>summary{padding:9px 10px;font-size:11px;cursor:pointer;color:var(--work-muted);border-bottom:1px solid var(--work-line)}.timeCaptureControls>summary[hidden]{display:none}
 .analysisRunner .quickAnalysis{align-items:center;gap:5px 8px}.analysisRunner .sweepSettings{flex:0 1 auto}.analysisRunner .sweepSettings[open]{flex-basis:100%}.resultHeading{padding:5px 8px;gap:3px 8px}
+
+.gradeAction:empty { display: none; }
+.shareError { color: var(--red); }
+.workbench .gradeAction button {
+  color: var(--work-ink);
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 14%, var(--work-bg));
+  font-weight: 700;
+}
+.workbench .gradeAction button:hover { background: color-mix(in srgb, var(--green) 23%, var(--work-bg)); }
+.gradeFeedback :global(.grade-card) {
+  min-height: 0;
+  padding: 10px;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 8px;
+  border-top-width: 0;
+  border-bottom: 1px solid var(--work-line);
+}
+.gradeFeedback :global(.grade-diagnostics) {
+  grid-column: 2 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
+}
+.gradeFeedback :global(.grade-score) { grid-column: 3; grid-row: 1; }

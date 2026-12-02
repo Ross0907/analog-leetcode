@@ -59,6 +59,7 @@
 
 .row { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr); gap: 14px; }
 .field { display: grid; gap: 7px; min-width: 0; }
+.field[hidden] { display: none; }
 .field :is(input, select, textarea) {
   width: 100%;
   min-height: 42px;
@@ -71,6 +72,29 @@
 }
 .field textarea { resize: vertical; }
 .field .source { font-family: var(--font-geist-mono), monospace; }
+.field input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 4px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  cursor: pointer;
+}
+.attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.attachment span { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.attachment svg { flex: none; }
+.attachment button { border-color: var(--line-strong); background: var(--surface); }
 .field small, .actions p { color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.5; }
 .field :is(input, select, textarea):focus-visible, .kindOptions label:has(input:focus-visible) {
   outline: 2px solid var(--blue);

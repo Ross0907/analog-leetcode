@@ -31,17 +31,19 @@ test('failed preparation remains visible after a fresh paused native graph is an
   await expect(workspace.locator('.result-footer')).toHaveCount(0);
 
   expect(await importPaused()).toEqual({ running: false, switches: 1 });
-  await workspace.getByRole('button', { name: 'Check fixed topology', exact: true }).click();
-  const grade = workspace.locator('.grade-card.failed');
+  await workspace.getByRole('button', { name: 'Submit circuit', exact: true }).click();
+  const grade = workspace.locator('.grade-card.submission-issue');
   await expect(grade).toContainText('Switch is available for simulation but unsupported by this fixed-topology grader.');
   await page.waitForTimeout(500);
   await expect(grade).toContainText('Switch is available for simulation but unsupported by this fixed-topology grader.');
-  await expect(workspace.getByRole('button', { name: 'Check fixed topology', exact: true })).toBeEnabled();
+  await expect(workspace.locator('.grade-score')).toHaveCount(0);
+  await expect(workspace.getByRole('button', { name: 'Submit circuit', exact: true })).toBeEnabled();
   expect(await native.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.isRunning())).toBe(false);
 });
 
 test('reset discards a delayed real grading response and permits a subsequent check', async ({ page }) => {
   const { workspace } = await openDivider(page);
+  const submit = workspace.getByRole('button', { name: 'Submit circuit', exact: true });
   let releaseResponse!: () => void;
   const responseGate = new Promise<void>(resolve => { releaseResponse = resolve; });
   let reportServerResult!: (result: { status: number; passed: boolean }) => void;
@@ -56,23 +58,44 @@ test('reset discards a delayed real grading response and permits a subsequent ch
     await route.fulfill({ response });
   }, { times: 1 });
   try {
-    await workspace.getByRole('button', { name: 'Check fixed topology', exact: true }).click();
+    await submit.click();
     expect(await serverResult).toEqual({ status: 200, passed: true });
-    await expect(workspace.getByRole('button', { name: 'Checking…', exact: true })).toBeDisabled();
+    await expect(workspace.getByRole('button', { name: 'Submitting…', exact: true })).toBeDisabled();
     await workspace.getByRole('button', { name: 'Reset simulation', exact: true }).click();
-    await expect(workspace.getByRole('button', { name: 'Check fixed topology', exact: true })).toBeEnabled();
+    await expect(submit).toBeEnabled();
     await expect(workspace.locator('.grade-card')).toHaveCount(0);
     const delivered = page.waitForResponse(response => new URL(response.url()).pathname === '/api/grade' && response.request().method() === 'POST');
     releaseResponse();
     await (await delivered).finished();
     await page.waitForTimeout(300);
     await expect(workspace.locator('.grade-card')).toHaveCount(0);
-    await expect(workspace.getByRole('button', { name: 'Check fixed topology', exact: true })).toBeEnabled();
+    await expect(submit).toBeEnabled();
 
-    await workspace.getByRole('button', { name: 'Check fixed topology', exact: true }).click();
+    await submit.click();
     await expect(workspace.locator('.grade-card.passed')).toContainText('Fixed-topology check passed', { timeout: 20_000 });
   } finally {
     releaseResponse();
     await page.unrouteAll({ behavior: 'wait' });
   }
+});
+
+test('retrying an unconfirmed circuit submission reuses its original request key', async ({ page }) => {
+  const { workspace } = await openDivider(page);
+  const submit = workspace.getByRole('button', { name: 'Submit circuit', exact: true });
+  let previousKey: string | undefined;
+  await page.route('**/api/grade', async route => {
+    previousKey = route.request().postDataJSON().idempotencyKey;
+    await route.fulfill({ status: 503, json: { error: 'Grading is temporarily unavailable. Try again shortly.' } });
+  }, { times: 1 });
+  await submit.click();
+  await expect(workspace.locator('.submission-issue')).toContainText('Submission could not finish');
+  await expect(workspace.locator('.grade-score')).toHaveCount(0);
+  expect(previousKey).toBeTruthy();
+
+  const retry = page.waitForResponse(response => new URL(response.url()).pathname === '/api/grade' && response.request().method() === 'POST');
+  await submit.click();
+  const response = await retry;
+  expect(response.status()).toBe(200);
+  expect(response.request().postDataJSON().idempotencyKey).toBe(previousKey);
+  await expect(workspace.locator('.grade-card.passed')).toContainText('Guest result.');
 });

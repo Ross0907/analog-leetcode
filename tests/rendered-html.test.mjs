@@ -185,6 +185,28 @@ test("the auth proxy refreshes an expired session for the current page and brows
   const receipt = await contribution.json();
   const { DB } = await accountApp.getWorker().getEnv();
   assert.equal(await DB.prepare("SELECT user_id FROM contributions WHERE id = ?").bind(receipt.id).first("user_id"), user.id);
+
+  const gradeRequest = {
+    method: "POST",
+    headers: { ...contributionHeaders, cookie: refreshedCookies[0].split(";", 1)[0] },
+    body: JSON.stringify({
+      problemSlug: "precision-voltage-divider",
+      problemVersion: 1,
+      idempotencyKey: "e5cfaf65-f060-4c53-afdc-d5c42f770538",
+      circuitDocument: createCircuitPreset("precision-voltage-divider"),
+    }),
+  };
+  const grade = await accountApp.fetch("https://anacode.example/api/grade", gradeRequest);
+  assert.equal(grade.status, 200);
+  const saved = await grade.json();
+  assert.equal(saved.passed, true);
+  assert.equal(saved.authenticated, true);
+  assert.equal(saved.persisted, true);
+  const repeat = await accountApp.fetch("https://anacode.example/api/grade", gradeRequest);
+  assert.equal(repeat.status, 200);
+  assert.deepEqual(await repeat.json(), { ...saved, replayed: true });
+  assert.equal(await DB.prepare("SELECT attempt_count FROM user_problem_progress WHERE user_id = ? AND problem_slug = ?")
+    .bind(user.id, "precision-voltage-divider").first("attempt_count"), 1);
 });
 
 test("grades a constrained anonymous practice submission", async () => {
@@ -203,6 +225,7 @@ test("grades a constrained anonymous practice submission", async () => {
   const body = await response.json();
   assert.equal(body.passed, true);
   assert.equal(body.score, 100);
+  assert.equal(body.authenticated, false);
   assert.equal(body.persisted, false);
   assert.equal(body.graderVersion, "divider-fixed-topology-v2.0.0");
 });

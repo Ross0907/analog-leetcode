@@ -24,6 +24,8 @@ export default async function ContributePage({ searchParams }: {
   const track = query.track === 'hdl' ? 'hdl' : 'analog';
   const kind = query.kind === 'solution' ? 'solution' : 'question';
   const problem = problems[track].find(({ slug }) => slug === query.problem)?.slug ?? '';
+  const useCircuitDraft = query.circuit === 'draft' && query.track === 'analog' && query.kind === kind
+    && (kind === 'solution' ? Boolean(problem) : query.problem === undefined);
   return <>
     <SiteHeader />
     <main className={`shell ${styles.page}`}>
@@ -31,7 +33,7 @@ export default async function ContributePage({ searchParams }: {
         <h1>Submit a question or solution</h1>
         <p>Propose a practice problem or share a worked solution with AnaCode.</p>
       </header>
-      <ContributionForm key={`${kind}:${track}:${problem}`} problems={problems} initialKind={kind} initialTrack={track} initialProblem={problem} />
+      <ContributionForm key={`${kind}:${track}:${problem}:${useCircuitDraft}`} problems={problems} initialKind={kind} initialTrack={track} initialProblem={problem} useCircuitDraft={useCircuitDraft} />
     </main>
     <SiteFooter />
   </>;

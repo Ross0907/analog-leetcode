@@ -21,7 +21,7 @@ export default function ProblemsPage() {
           <div>
             <div className="eyebrow"><CircuitBoard size={15} /> Challenge library</div>
             <h1>Analog circuit problems</h1>
-            <p>Design to a specification, inspect the waveforms, then submit against cases you have not seen.</p>
+            <p>Design to a specification and inspect the waveforms. Submit your circuit on problems marked for automated grading.</p>
           </div>
           <div className="catalog-legend">
             <span><span className="ranked-dot" /> Automated checks available</span>
