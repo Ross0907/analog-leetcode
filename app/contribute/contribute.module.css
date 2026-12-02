@@ -84,7 +84,7 @@
 .guide { background: var(--surface-soft); }
 .guide > svg { color: var(--amber-dark); }
 .guide h2, .receipt h2 { margin: 9px 0 0; color: var(--ink); font-size: 18px; }
-.guide ul { padding-left: 19px; margin: 10px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; }
+.guide ul { list-style: disc; padding-left: 19px; margin: 10px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; }
 .guide li + li { margin-top: 8px; }
 .guide a { display: inline-block; margin-top: 14px; color: var(--ink); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .receipt { max-width: 700px; }

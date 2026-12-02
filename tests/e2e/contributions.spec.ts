@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 
 test('a guest can send a question after a temporary failure without losing their draft', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/problems');
   await page.getByRole('link', { name: 'Submit a question', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Submit a question or solution', exact: true })).toBeVisible();
+  await expect(page.getByRole('contentinfo')).toHaveCSS('background-color', 'rgb(30, 30, 30)');
   await page.getByRole('textbox', { name: 'Question title', exact: true }).fill('Choose the corner frequency of an RC filter');
   const statement = 'Given a 10 kΩ resistor, choose a capacitor within 5% of a 1 kHz cutoff.';
   await page.getByRole('textbox', { name: 'Problem statement', exact: true }).fill(statement);
