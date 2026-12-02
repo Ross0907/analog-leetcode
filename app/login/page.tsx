@@ -5,7 +5,7 @@ import { ArrowRight, CircuitBoard, LockKeyhole } from "lucide-react";
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
 import { getUser } from "../auth";
-import { getSupabaseConfig } from "../../lib/supabase/config.server";
+import { getGoogleSignInAvailability, getSupabaseConfig } from "../../lib/supabase/config.server";
 import { authMessage, safeReturnPath, signInPath, type AuthMode } from "../../lib/auth-policy";
 import { AuthForm } from "./auth-form";
 import { GoogleSignIn } from "./google-sign-in";
@@ -22,6 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (user && mode !== "reset" && !query.error && !query.message) redirect(returnTo);
   const error = authMessage(query.error);
   const message = authMessage(query.message);
+  const googleEnabled = config && mode !== "reset" ? await getGoogleSignInAvailability(config) : undefined;
 
   return <>
     <SiteHeader />
@@ -34,7 +35,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {error && <p className={styles.error} role="alert">{error}</p>}
         {message && <p className={styles.success} role="status">{message}</p>}
         {mode !== "reset" && <>
-          <GoogleSignIn returnTo={returnTo} disabled={!config} />
+          <GoogleSignIn returnTo={returnTo} disabled={!config || googleEnabled === false} />
+          {googleEnabled === false && <p className={styles.providerNotice}>Google sign-in is awaiting provider setup.</p>}
           <p className={styles.divider}>or use email</p>
         </>}
         <AuthForm key={mode} mode={mode} returnTo={returnTo} disabled={!config} />

@@ -38,3 +38,18 @@ export async function getSupabaseConfig(): Promise<SupabaseConfig | null> {
     SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
   });
 }
+
+export async function getGoogleSignInAvailability({ url, key }: SupabaseConfig): Promise<boolean | undefined> {
+  try {
+    const response = await fetch(`${url}/auth/v1/settings`, {
+      headers: { apikey: key },
+      redirect: "error",
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!response.ok) return;
+    const { external } = await response.json() as { external?: { google?: unknown } };
+    if (typeof external?.google === "boolean") return external.google;
+  } catch {
+    // A temporary settings outage should leave email forms usable.
+  }
+}

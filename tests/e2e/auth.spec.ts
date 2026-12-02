@@ -17,7 +17,9 @@ test("account forms, recovery navigation, and unconfigured state are accessible"
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
     await expect(page.getByRole("textbox", { name: "Email address" })).toBeDisabled();
   } else {
-    await expect(google).toBeEnabled();
+    const googleAwaitingSetup = await page.getByText("Google sign-in is awaiting provider setup.", { exact: true }).isVisible();
+    if (googleAwaitingSetup) await expect(google).toBeDisabled();
+    else await expect(google).toBeEnabled();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   }
   await page.getByRole("link", { name: "Create an account", exact: true }).click();
