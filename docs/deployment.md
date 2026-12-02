@@ -42,11 +42,29 @@ The generated Worker configuration declares `secrets.required`. Wrangler refuses
 
 If an existing Worker uses only `SUPABASE_ANON_KEY`, copy the same public `anon` value into a Worker secret named `SUPABASE_PUBLISHABLE_KEY`, or replace it with a publishable key. The application still accepts the legacy alias locally, but the production deployment contract requires the canonical name so the guard can verify it. No Supabase database password or service-role credential is needed.
 
-## Initialize a new D1 database
+## Initialize and update D1
 
-Create/select the database in the same Cloudflare account and set its ID and name as the repository variables above. Before the first public launch, apply the three checked-in SQL migrations in `drizzle/` in order using Cloudflare's normal D1 administration workflow. They create account/progress tables, stored grading results, and the shared rate-limit table. Existing databases must be checked against their migration history before applying pending migrations; do not recreate an existing schema.
+Create/select the database in the same Cloudflare account and set its ID and name as the repository variables above. Before the first public launch, apply the checked-in SQL migrations in `drizzle/` in order. They create the account and progress tables, grading results, shared rate limits, and the contribution queue. On an existing database, compare its schema against its migration history before applying pending migrations.
 
-The deployment workflow does **not** run remote database migrations or reset databases. Its generated binding points to the selected existing database. Missing tables will prevent durable grading and saved progress even when the Worker code deploys successfully. Complete Supabase email, redirect URL and SMTP setup using [the account guide](supabase.md), then verify signup, email confirmation, sign-in, recovery, sign-out and persisted grading on the real site.
+To apply pending migrations with the generated Pages configuration, use the database name configured for production.
+
+```sh
+npx wrangler d1 migrations list YOUR_D1_DATABASE --remote --config out/pages/wrangler.json
+npx wrangler d1 migrations apply YOUR_D1_DATABASE --remote --config out/pages/wrangler.json
+```
+
+The deployment workflow does **not** run remote database migrations or reset databases. Its generated binding points to the selected existing database. Missing tables will prevent durable grading, saved progress, or contributions even when the Worker code deploys successfully. Complete Supabase email, redirect URL and SMTP setup using [the account guide](supabase.md), then verify signup, email confirmation, sign-in, recovery, sign-out and persisted grading on the real site.
+
+### Review submitted questions and solutions
+
+AnaCode stores contributions in D1 as pending review. Use the Cloudflare account that owns the database. From the repository root, substitute the production database name and a receipt ID in the commands below.
+
+```sh
+node scripts/review-contributions.mjs YOUR_D1_DATABASE --remote --config out/pages/wrangler.json
+node scripts/review-contributions.mjs YOUR_D1_DATABASE RECEIPT_ID --remote --config out/pages/wrangler.json
+```
+
+The first command lists the 25 newest pending submissions. Use `--offset 25` for the next page or `--limit` to change the page size. The second command reads the full submission, including any source text. Use the challenge authoring guide for content selected for publication. [Cloudflare D1 command reference](https://developers.cloudflare.com/workers/wrangler/commands/d1/#d1-execute) · [Challenge authoring](challenge-audit.md)
 
 ## Reproduce CI locally
 

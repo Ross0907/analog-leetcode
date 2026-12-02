@@ -22,6 +22,13 @@
       "when": 1788000675579,
       "tag": "0002_classy_vanisher",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796188997216,
+      "tag": "0003_contributions",
+      "breakpoints": true
     }
   ]
 }

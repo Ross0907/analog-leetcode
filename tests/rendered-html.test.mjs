@@ -136,7 +136,7 @@ test("the auth proxy refreshes an expired session for the current page and brows
     workers: [{ configPath, secrets: {
       SUPABASE_URL: `http://127.0.0.1:${auth.address().port}`,
       SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test_key",
-      RATE_LIMIT_HMAC_SECRET: "",
+      RATE_LIMIT_HMAC_SECRET: "local-test-grade-rate-secret-for-worker",
     } }],
   });
   t.after(() => accountApp.close());
@@ -167,6 +167,16 @@ test("the auth proxy refreshes an expired session for the current page and brows
   assert.notEqual(refreshedCookies[0].split(";", 1)[0], expiredCookie);
   // Wrangler dispatches over local HTTP. The HTTPS unit fixture covers Secure.
   assert.match(refreshedCookies[0], /; HttpOnly; SameSite=Lax/i);
+
+  const contribution = await accountApp.fetch("https://anacode.example/api/contributions", {
+    method: "POST",
+    headers: { ...contributionHeaders, cookie: refreshedCookies[0].split(";", 1)[0], "x-user-id": "spoofed" },
+    body: JSON.stringify(questionContribution),
+  });
+  assert.equal(contribution.status, 201);
+  const receipt = await contribution.json();
+  const { DB } = await accountApp.getWorker().getEnv();
+  assert.equal(await DB.prepare("SELECT user_id FROM contributions WHERE id = ?").bind(receipt.id).first("user_id"), user.id);
 });
 
 test("grades a constrained anonymous practice submission", async () => {
@@ -224,4 +234,64 @@ test("trusted edge traffic fails closed when shared rate-limit configuration is 
   assert.equal(response.status, 503);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(await response.json(), { error: "Grading is temporarily unavailable. Try again shortly." });
+});
+
+const contributionHeaders = { "content-type": "application/json", origin: "https://anacode.example", "sec-fetch-site": "same-origin" };
+const questionContribution = {
+  kind: "question",
+  track: "analog",
+  title: "Design a current mirror",
+  body: "Design a circuit that mirrors a 1 mA reference current.",
+  source: "* Fixture draft for review",
+};
+
+function submitContribution(body, headers = {}) {
+  return app.fetch("https://anacode.example/api/contributions", {
+    method: "POST",
+    headers: { ...contributionHeaders, ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+test("community questions and solutions persist privately with retry receipts", async () => {
+  const request = { ...questionContribution, submissionId: crypto.randomUUID() };
+  const [first, second] = await Promise.all([submitContribution(request, { "x-user-id": "spoofed" }), submitContribution(request)]);
+  assert.deepEqual([first.status, second.status].sort(), [200, 201]);
+  const receipt = await first.json();
+  assert.deepEqual(await second.json(), receipt);
+  assert.match(receipt.id, /^[a-f0-9-]{36}$/);
+  assert.equal(receipt.status, "pending");
+  assert.equal(first.headers.get("cache-control"), "no-store");
+
+  const conflict = await submitContribution({ ...request, title: "Changed title" });
+  assert.equal(conflict.status, 409);
+  const unknownProblem = await submitContribution({ kind: "solution", track: "analog", problemSlug: "word-multiplexer", body: "Choose one of four inputs." });
+  assert.equal(unknownProblem.status, 400);
+
+  const solution = await submitContribution({ kind: "solution", track: "hdl", problemSlug: "word-multiplexer", body: "Choose one of four inputs." });
+  assert.equal(solution.status, 201);
+  const solutionReceipt = await solution.json();
+  const { DB } = await app.getWorker().getEnv();
+  const received = await DB.prepare("SELECT kind, track, body, source, problem_slug, user_id, status FROM contributions WHERE id = ?").bind(receipt.id).first();
+  assert.deepEqual(received, {
+    kind: "question", track: "analog", body: questionContribution.body, source: questionContribution.source, problem_slug: null, user_id: null, status: "pending",
+  });
+  const storedSolution = await DB.prepare("SELECT problem_slug FROM contributions WHERE id = ?").bind(solutionReceipt.id).first("problem_slug");
+  assert.equal(storedSolution, "word-multiplexer");
+
+  const publicRead = await app.fetch("https://anacode.example/api/contributions");
+  assert.equal(publicRead.status, 405);
+});
+
+test("community contributions reject cross-origin and overlong requests and share an edge write limit", async () => {
+  assert.equal((await submitContribution(questionContribution, { origin: "https://other.example" })).status, 403);
+  assert.equal((await submitContribution({ ...questionContribution, source: "A".repeat(12_001) })).status, 400);
+  assert.equal((await submitContribution({ ...questionContribution, source: "A".repeat(131_073) })).status, 413);
+
+  const headers = { "cf-connecting-ip": "203.0.113.72" };
+  const responses = await Promise.all(Array.from({ length: 9 }, () => submitContribution(questionContribution, headers)));
+  assert.equal(responses.filter((response) => response.status === 201).length, 8);
+  const blocked = responses.find((response) => response.status === 429);
+  assert.ok(blocked);
+  assert.match(blocked.headers.get("retry-after") ?? "", /^\d+$/);
 });

@@ -10,6 +10,7 @@ import {
   pruneExpiredD1RateLimits,
   shouldPruneRateLimitBuckets,
 } from "../../../lib/grade-rate-limit.server";
+import { readJsonWriteBody, validateJsonWriteRequest, writeJsonResponse as json } from "../../../lib/json-write-request.server";
 import { gradeRequestSchema, gradeResultSchema, gradeSolution, type GradeResult } from "../../../lib/grader.server";
 
 const MAX_BODY_BYTES = 8_192;
@@ -18,27 +19,14 @@ const rateBuckets = new Map<string, { startedAt: number; count: number }>();
 
 export async function POST(request: Request) {
   const requestStarted = performance.now();
-  const rejection = validateWriteRequest(request);
+  const rejection = validateJsonWriteRequest(request, MAX_BODY_BYTES);
   if (rejection) return rejection;
   const rateLimitResponse = await enforceRateLimit(request);
   if (rateLimitResponse) return rateLimitResponse;
 
-  let bodyText: string;
-  try {
-    const boundedBody = await readBoundedText(request);
-    if (boundedBody === null) return json({ error: "Request body exceeds 8 KB." }, 413);
-    bodyText = boundedBody;
-  } catch {
-    return json({ error: "Request body must be valid UTF-8." }, 400);
-  }
-
-  let raw: unknown;
-  try {
-    raw = JSON.parse(bodyText);
-  } catch {
-    return json({ error: "Request body must be valid JSON." }, 400);
-  }
-  const parsed = gradeRequestSchema.safeParse(raw);
+  const body = await readJsonWriteBody(request, MAX_BODY_BYTES);
+  if ("response" in body) return body.response;
+  const parsed = gradeRequestSchema.safeParse(body.data);
   if (!parsed.success) return json({ error: "Submission schema is invalid." }, 400);
 
   const result = gradeSolution(parsed.data);
@@ -126,46 +114,6 @@ export async function POST(request: Request) {
   return json({ ...result, persisted }, 200);
 }
 
-function validateWriteRequest(request: Request): Response | null {
-  const contentLengthHeader = request.headers.get("content-length");
-  if (contentLengthHeader && !/^\d+$/.test(contentLengthHeader)) return json({ error: "Content-Length is invalid." }, 400);
-  const contentLength = Number(contentLengthHeader ?? "0");
-  if (contentLength > MAX_BODY_BYTES) return json({ error: "Request body exceeds 8 KB." }, 413);
-  const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json") return json({ error: "Content-Type must be application/json." }, 415);
-  const contentEncoding = request.headers.get("content-encoding")?.trim().toLowerCase();
-  if (contentEncoding && contentEncoding !== "identity") return json({ error: "Compressed request bodies are not accepted." }, 415);
-  const url = new URL(request.url);
-  const origin = request.headers.get("origin");
-  if (origin !== url.origin) return json({ error: "A same-origin Origin header is required." }, 403);
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") return json({ error: "Cross-site submissions are not allowed." }, 403);
-  return null;
-}
-
-async function readBoundedText(request: Request): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let total = 0;
-  let text = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_BODY_BYTES) {
-        await reader.cancel("body limit exceeded");
-        return null;
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-    return text + decoder.decode();
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 async function enforceRateLimit(request: Request): Promise<Response | null> {
   // Cloudflare strips and supplies this header at the trusted edge. Local
   // previews do not have it and retain a bounded in-process fallback. A header
@@ -234,13 +182,6 @@ function evictRateBucket(now: number) {
     const oldest = rateBuckets.keys().next().value as string | undefined;
     if (oldest) rateBuckets.delete(oldest);
   }
-}
-
-function json(payload: unknown, status: number, extraHeaders?: HeadersInit) {
-  const headers = new Headers(extraHeaders);
-  headers.set("cache-control", "no-store");
-  headers.set("x-content-type-options", "nosniff");
-  return Response.json(payload, { status, headers });
 }
 
 type GradeDatabase = ReturnType<typeof import("../../../db")["getDb"]>;

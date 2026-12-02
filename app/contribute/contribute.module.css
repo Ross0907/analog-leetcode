@@ -1,0 +1,104 @@
+.page {
+  max-width: 1060px;
+  min-height: 65vh;
+  padding-block: clamp(36px, 6vw, 82px);
+}
+
+.intro { margin-bottom: 30px; }
+.intro h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(30px, 4.8vw, 50px);
+  line-height: 1.06;
+  letter-spacing: -.045em;
+}
+.intro p { margin: 12px 0 0; color: var(--muted); line-height: 1.6; }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 260px);
+  align-items: start;
+  gap: 20px;
+}
+
+.card, .guide {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: clamp(18px, 3vw, 30px);
+}
+.card { box-shadow: var(--shadow-sm); }
+.fields, .kind { min-width: 0; margin: 0; padding: 0; border: 0; }
+.fields { display: grid; gap: 20px; }
+.kind legend, .field {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.kindOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.kindOptions label {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.kindOptions label:has(input:checked) {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  color: var(--ink);
+}
+.kindOptions input { margin: 0; accent-color: var(--amber-dark); }
+
+.row { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr); gap: 14px; }
+.field { display: grid; gap: 7px; min-width: 0; }
+.field :is(input, select, textarea) {
+  width: 100%;
+  min-height: 42px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 9px 12px;
+  font: 400 14px/1.5 var(--font-geist-sans), Arial, sans-serif;
+}
+.field textarea { resize: vertical; }
+.field .source { font-family: var(--font-geist-mono), monospace; }
+.field small, .actions p { color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.5; }
+.field :is(input, select, textarea):focus-visible, .kindOptions label:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.actions, .receiptActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 15px; margin-top: 22px; }
+.actions p, .error { margin: 0; }
+.actions button:disabled { cursor: wait; opacity: .65; }
+.error { margin-top: 14px; color: var(--red); font-size: 14px; }
+
+.guide { background: var(--surface-soft); }
+.guide > svg { color: var(--amber-dark); }
+.guide h2, .receipt h2 { margin: 9px 0 0; color: var(--ink); font-size: 18px; }
+.guide ul { padding-left: 19px; margin: 10px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; }
+.guide li + li { margin-top: 8px; }
+.guide a { display: inline-block; margin-top: 14px; color: var(--ink); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.receipt { max-width: 700px; }
+.receipt > svg { color: var(--green); }
+.receipt h2:focus { outline: none; }
+.receipt p { margin: 10px 0 14px; color: var(--muted); line-height: 1.6; }
+.receipt code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 6px; background: var(--surface-soft); color: var(--ink); font-size: 13px; }
+.receiptActions a { border-color: var(--line-strong); }
+
+@media (max-width: 750px) {
+  .layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 480px) {
+  .row { grid-template-columns: 1fr; }
+  .field :is(input, select, textarea) { font-size: 16px; }
+}

@@ -16,5 +16,5 @@
   .workbench { padding:0 3px 3px; }
   .breadcrumb { gap:8px; }
   .breadcrumb > span { display:none; }
-  .breadcrumb nav { width:100%; justify-content:space-between; gap:8px; }
+  .breadcrumb nav { width:100%; flex-wrap:wrap; justify-content:space-between; gap:4px 8px; }
 }

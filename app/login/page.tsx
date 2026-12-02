@@ -30,7 +30,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className={styles.icon}><LockKeyhole size={22} aria-hidden="true" /></div>
         <h1 id="auth-heading">{mode === "signup" ? "Create your account" : mode === "reset" ? "Reset your password" : "Welcome back"}</h1>
         <p className={styles.description}>{mode === "signup" ? "Create an AnaCode account to save your progress." : mode === "reset" ? "Enter your email for a link to choose a new password." : "Sign in to your AnaCode account."}</p>
-        {!config && <div className={styles.notice} role="status"><strong>Sign-in is not available yet.</strong><p>You can still solve challenges and use the circuit lab.</p></div>}
+        {!config && <div className={styles.notice} role="status"><strong>Sign-in is not available yet.</strong><p>AnaCode’s account service is awaiting setup. You can still practice and <Link href="/contribute">submit questions or solutions</Link> without an account.</p></div>}
         {error && <p className={styles.error} role="alert">{error}</p>}
         {message && <p className={styles.success} role="status">{message}</p>}
         {mode !== "reset" && <>

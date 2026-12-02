@@ -53,3 +53,20 @@ export const apiRateLimits = sqliteTable("api_rate_limits", {
 }, (table) => [
   index("idx_api_rate_limits_expiry").on(table.expiresAtMs),
 ]);
+
+export const contributions = sqliteTable("contributions", {
+  id: text("id").primaryKey(),
+  submissionId: text("submission_id"),
+  kind: text("kind", { enum: ["question", "solution"] }).notNull(),
+  track: text("track", { enum: ["analog", "hdl"] }).notNull(),
+  title: text("title").notNull(),
+  problemSlug: text("problem_slug"),
+  body: text("body").notNull(),
+  source: text("source"),
+  userId: text("user_id"),
+  status: text("status", { enum: ["pending", "accepted", "rejected"] }).notNull().default("pending"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("idx_contributions_submission_id").on(table.submissionId),
+  index("idx_contributions_status_created").on(table.status, table.createdAt),
+]);
