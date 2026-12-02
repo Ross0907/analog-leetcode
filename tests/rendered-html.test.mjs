@@ -119,7 +119,9 @@ test("the auth proxy refreshes an expired session for the current page and brows
     const url = new URL(request.url, "http://127.0.0.1");
     const grant = url.searchParams.get("grant_type");
     response.setHeader("content-type", "application/json");
-    if (url.pathname === "/auth/v1/token" && grant === "password") response.end(JSON.stringify(expired));
+    if (url.pathname === "/auth/v1/settings" && request.headers.apikey === "sb_publishable_test_key") {
+      response.end(JSON.stringify({ external: { email: true, google: false } }));
+    } else if (url.pathname === "/auth/v1/token" && grant === "password") response.end(JSON.stringify(expired));
     else if (url.pathname === "/auth/v1/token" && grant === "refresh_token") {
       refreshCount += 1;
       response.end(JSON.stringify(refreshed));
@@ -142,6 +144,12 @@ test("the auth proxy refreshes an expired session for the current page and brows
   t.after(() => accountApp.close());
   await accountApp.listen();
   await accountApp.getWorker().applyD1Migrations("DB");
+
+  const login = await accountApp.fetch("https://anacode.example/login");
+  assert.equal(login.status, 200);
+  const loginHtml = await login.text();
+  assert.match(loginHtml, /Google sign-in is awaiting provider setup/);
+  assert.doesNotMatch(loginHtml, /Sign-in is not available yet/);
 
   const signedIn = await accountApp.fetch("https://anacode.example/auth/actions/signin", {
     method: "POST",

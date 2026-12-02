@@ -43,7 +43,7 @@ export async function getGoogleSignInAvailability({ url, key }: SupabaseConfig):
   try {
     const response = await fetch(`${url}/auth/v1/settings`, {
       headers: { apikey: key },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(1500),
     });
     if (!response.ok) return;
