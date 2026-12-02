@@ -62,6 +62,13 @@ test('logic zoom preserves native nonuniform transition timing and held cursor s
   assert.equal(bounded.path, 'M0 37H1 M1 37V9 M1 9H500'); // Never invent a flat continuation after truncation.
 });
 
+test('a subpixel interval between logic thresholds still shows both uncertain edges', () => {
+  const plot = logicPath([0, 0.5, 0.5001220703125, 1], [5, 1.5, 0, 0], 0, 1, 0.8, 2);
+  assert.match(plot.path, /^M0 9H500 M500\.1220703125 37H1000$/);
+  assert.match(plot.unknownPath, /^M500 9V37 .* M500\.1220703125 9V37$/);
+  assert.deepEqual(plot.unknown, [{ start: 500, end: 500.1220703125 }]);
+});
+
 
 test('stacked display offsets separate overlapping ranges without modifying their measured values', () => {
   const measured = [{ id: 'a', minimum: -2, maximum: 2 }, { id: 'b', minimum: -1, maximum: 1 }, { id: 'c', minimum: 1, maximum: 3 }];

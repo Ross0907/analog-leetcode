@@ -92,6 +92,7 @@ export interface BrowserOscilloscopeProps {
   instrumentId?: string;
   recordDuration?: number;
   onAutoSet?: () => void;
+  onFullSpectrum?: () => void;
   onTriggerChange?: (trigger: OscilloscopeTrigger) => void;
   onCursorsChange?: (cursors: OscilloscopeCursorReadout) => void;
 }
@@ -171,6 +172,7 @@ function OscilloscopePlot({
   instrumentId,
   recordDuration,
   onAutoSet,
+  onFullSpectrum,
 }: BrowserOscilloscopeProps) {
   const controlId = useId();
   const preferences = useWorkspacePreferences();
@@ -242,6 +244,9 @@ function OscilloscopePlot({
     const defaultMin = initialXRange ? transformX(Math.max(xBounds.minimum, initialXRange[0]), effectiveXScale) : xBounds.transformedMin;
     const defaultMax = initialXRange ? transformX(Math.min(xBounds.maximum, initialXRange[1]), effectiveXScale) : xBounds.transformedMax;
     const defaultSpan = defaultMax > defaultMin ? defaultMax - defaultMin : fullTransformedSpan;
+    if (xPerDivision === null && xCenter === null && defaultSpan >= fullTransformedSpan * 1e-9 && defaultMax > defaultMin) {
+      return { minimum: defaultMin, maximum: defaultMax };
+    }
     const requestedSpan = xPerDivision === null ? defaultSpan : xPerDivision * HORIZONTAL_DIVISIONS;
     const span = clamp(requestedSpan, fullTransformedSpan * 1e-9, fullTransformedSpan);
     const center = clamp(xCenter ?? (defaultMin + defaultMax) / 2, xBounds.transformedMin + span / 2, xBounds.transformedMax - span / 2);
@@ -665,6 +670,7 @@ function OscilloscopePlot({
           </div>
         </div>
         <div className="anacode-scope__controls" style={styles.controls}>
+          {onFullSpectrum && <button type="button" onClick={onFullSpectrum} style={styles.iconButton} title="Reset to the full FFT frequency range">Full spectrum</button>}
           <button type="button" onClick={() => { resetView(); onAutoSet?.(); }} style={styles.iconButton}>Auto set</button>
           {activeTraces.length > 1 && <button type="button" onClick={stackTraces} style={styles.iconButton} title="Separate traces with display offsets" aria-label="Stack traces"><Layers size={15}/></button>}
           <button type="button" onClick={panel.toggleMaximized} style={styles.iconButton} title={panel.maximized ? 'Restore instrument' : 'Maximize instrument'} aria-label={panel.maximized ? 'Restore instrument' : 'Maximize instrument'}>{panel.maximized ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</button>

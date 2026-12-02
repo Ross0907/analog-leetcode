@@ -53,7 +53,7 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
   const [start, setStart] = useState(0), [stop, setStop] = useState(0);
   const [marker, setMarker] = useState<{ frequency: number; centerPeak: boolean } | null>(null);
   const [autoVersion, setAutoVersion] = useState(0);
-  const [frequencyRange, setFrequencyRange] = useState<'signal' | 'full' | 'peak' | 'custom'>('peak');
+  const [frequencyRange, setFrequencyRange] = useState<'signal' | 'full' | 'peak' | 'custom'>('full');
   const [tradeBandwidth, setTradeBandwidth] = useState(true);
   const [requestedDuration, setRequestedDuration] = useState<number | null>(null), [settleDuration, setSettleDuration] = useState(0);
   const signalRange = frequencyRange === 'signal';
@@ -159,17 +159,20 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
   })) : undefined, [db, markerTraceId, measuredPeaks, showPeaks]);
   const markerIndex = spectrum ? Math.max(0, Math.min(spectrum.frequencies.length - 1, Math.round(markerFrequency / spectrum.binWidth))) : 0;
   const display = (value: number | null | undefined, unit: string) => value === null || value === undefined ? 'Unavailable' : formatEngineering(value, unit);
+  const fullSpectrum = () => {
+    setStart(0);
+    setStop(0);
+    setFrequencyRange('full');
+    setAutoVersion(version => version + 1);
+  };
   const autoSet = () => {
     setLength(supportedLength || 64);
     if (focused && !hasCenteredPeak(focused)) {
       setSelectedId('');
       selectTrace(null);
     }
-    setStart(0);
-    setStop(0);
-    setFrequencyRange('peak');
     setMarker(null);
-    setAutoVersion(version => version + 1);
+    fullSpectrum();
   };
   const zoomToPeak = (frequency: number) => {
     if (!spectrum) return;
@@ -217,6 +220,7 @@ export function SpectrumAnalyzer({ time, traces, onRequestCapture, length: contr
       viewportRevision={autoVersion + ':' + frequencyRange}
       instrumentId={'spectrum:' + plot.unit}
       onAutoSet={autoSet}
+      onFullSpectrum={fullSpectrum}
       initialXRange={initialXRange}
       maxAutoYSpan={maximumAutoYSpan}
       markers={plotMarkers}

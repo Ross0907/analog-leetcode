@@ -28,7 +28,9 @@ test('lesson29 centers its measured FFT and frequency cursors move precisely whi
   await work.getByRole('button', { name: 'Spectrum', exact: true }).click();
   const spectrum = work.getByRole('region', { name: 'Spectrum analyzer', exact: true });
   await spectrum.getByRole('combobox', { name: 'Channel', exact: true }).selectOption({ label: 'V(out)' });
-  await expect(spectrum.getByLabel('Spectrum frequency range', { exact: true })).toHaveValue('peak');
+  const range = spectrum.getByLabel('Spectrum frequency range', { exact: true });
+  await expect(range).toHaveValue('full');
+  await range.selectOption('peak');
   const plot = spectrum.getByRole('region', { name: 'FFT spectrum', exact: true });
   const low = Number(await plot.getAttribute('data-x-min')), high = Number(await plot.getAttribute('data-x-max'));
   expect(low).toBeGreaterThanOrEqual(0); expect(high).toBeGreaterThan(low);
@@ -42,6 +44,6 @@ test('lesson29 centers its measured FFT and frequency cursors move precisely whi
   await cursor.fill(String(low + .95 * (high - low))); await cursor.press('Enter');
   expect(Number(await cursor.inputValue())).toBeCloseTo(low + .95 * (high - low), 4);
   await expect(cursor).toHaveAttribute('aria-invalid', 'false');
-  await spectrum.getByLabel('Spectrum frequency range', { exact: true }).selectOption('full');
+  await plot.getByRole('button', { name: 'Full spectrum', exact: true }).click();
   expect(Number(await plot.getAttribute('data-x-max'))).toBeGreaterThan(high);
 });

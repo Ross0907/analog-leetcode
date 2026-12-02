@@ -31,6 +31,16 @@ type GradeFeedback =
   | { kind: "result"; result: GradeResponse }
   | { kind: "validation" | "unavailable"; message: string };
 
+type PreparedSimulation = { document: CircuitDocument; deck: string; probes?: readonly string[]; invalidationKey?: string };
+export type SchematicCheckOutcome =
+  | { kind: "result"; payload: SimulationPayload }
+  | { kind: "error"; message: string }
+  | { kind: "cancelled" };
+export type SchematicCheckRequest = {
+  prepare: () => PreparedSimulation;
+  finish: (outcome: SchematicCheckOutcome) => void;
+};
+
 type SimulatorWorkerSession = {
   worker: Worker;
   phase: "initializing" | "ready" | "running";
@@ -62,6 +72,7 @@ export function SimulationConsole({
   onError,
   getCurrentInvalidationKey,
   gradePlacement,
+  schematicCheck,
 }: {
   initialNetlist: string;
   probe?: string | readonly string[];
@@ -69,7 +80,7 @@ export function SimulationConsole({
   judge?: JudgeKind;
   circuitDocument?: CircuitDocument;
   autoRun?: boolean;
-  prepareCircuit?: () => { document: CircuitDocument; deck: string; probes?: readonly string[]; invalidationKey?: string };
+  prepareCircuit?: () => PreparedSimulation;
   prepareGrading?: () => CircuitDocument;
   onResult?: (payload: SimulationPayload | null, source?: 'schematic' | 'deck') => void;
   hideWaveforms?: boolean;
@@ -83,6 +94,7 @@ export function SimulationConsole({
   onError?: (message: string | null) => void;
   getCurrentInvalidationKey?: () => string;
   gradePlacement?: { action: HTMLElement | null; feedback: HTMLElement | null; disabled: boolean };
+  schematicCheck?: SchematicCheckRequest | null;
 }) {
   const [netlist, setNetlist] = useState(initialNetlist);
   const [analysisSource, setAnalysisSource] = useState<"schematic" | "deck">(prepareCircuit ? "schematic" : "deck");
@@ -102,12 +114,22 @@ export function SimulationConsole({
   const retrySubmissionRef = useRef<{ document: string; id: string } | null>(null);
   const previousInvalidationRef = useRef(invalidationKey);
   const previousRunRequestRef = useRef(runRequest);
+  const previousCheckRequestRef = useRef(schematicCheck);
+  const activeCheckRef = useRef<SchematicCheckRequest | null>(null);
   const preparedInvalidationRef = useRef<string | undefined>(undefined);
   const preparedGradeInvalidationRef = useRef<string | undefined>(undefined);
 
   useEffect(() => { onResult?.(simulation, analysisSource); }, [simulation, onResult, analysisSource]);
   useEffect(() => { onRunningChange?.(running); }, [running, onRunningChange]);
   useEffect(() => { onError?.(simError); }, [simError, onError]);
+
+  const completeCheck = useCallback((outcome: SchematicCheckOutcome) => {
+    const request = activeCheckRef.current;
+    if (!request) return false;
+    activeCheckRef.current = null;
+    request.finish(outcome);
+    return true;
+  }, []);
 
   const disposeWorker = useCallback((session = workerSessionRef.current) => {
     if (!session) return;
@@ -127,8 +149,8 @@ export function SimulationConsole({
     if (!mountedRef.current || activeRunRef.current !== runId) return;
     activeRunRef.current = null;
     setRunning(false);
-    setSimError(message);
-  }, [disposeWorker]);
+    if (!completeCheck({ kind: "error", message })) setSimError(message);
+  }, [completeCheck, disposeWorker]);
 
   const dispatchRequest = useCallback((session: SimulatorWorkerSession, request: SimulatorWorkerRequest) => {
     if (workerSessionRef.current !== session || session.phase !== "ready" || activeRunRef.current !== request.id) return;
@@ -211,8 +233,9 @@ export function SimulationConsole({
       if (!mountedRef.current || activeRunRef.current !== runId) return;
       activeRunRef.current = null;
       setRunning(false);
-      if (message.ok) setSimulation(message.payload);
-      else setSimError(message.error);
+      if (message.ok) {
+        if (!completeCheck({ kind: "result", payload: message.payload })) setSimulation(message.payload);
+      } else if (!completeCheck({ kind: "error", message: message.error })) setSimError(message.error);
       queueMicrotask(() => {
         if (mountedRef.current && !workerSessionRef.current) prepareWorkerRef.current();
       });
@@ -228,14 +251,17 @@ export function SimulationConsole({
     worker.onmessageerror = handleWorkerFailure;
     session.armInitializationTimeout();
     return session;
-  }, [dispatchRequest, disposeWorker, finishWithError]);
+  }, [completeCheck, dispatchRequest, disposeWorker, finishWithError]);
 
   const cancelSimulation = useCallback(() => {
     if (activeRunRef.current) disposeWorker();
     activeRunRef.current = null;
     preparedInvalidationRef.current = undefined;
-    if (mountedRef.current) setRunning(false);
-  }, [disposeWorker]);
+    if (mountedRef.current) {
+      setRunning(false);
+      completeCheck({ kind: "cancelled" });
+    }
+  }, [completeCheck, disposeWorker]);
 
   useEffect(() => {
     if (previousInvalidationRef.current === invalidationKey) return;
@@ -250,47 +276,53 @@ export function SimulationConsole({
     return () => clearTimeout(timer);
   }, [invalidationKey, cancelSimulation]);
 
-  const runSimulation = useCallback((sourceOverride?: 'schematic' | 'deck') => {
+  const runSimulation = useCallback((sourceOverride?: 'schematic' | 'deck', check?: SchematicCheckRequest) => {
     cancelSimulation();
     setRunning(true);
-    setSimError(null);
-    setSimulation(null);
-    setGrade(null);
+    activeCheckRef.current = check ?? null;
+    if (!check) {
+      setSimError(null);
+      setSimulation(null);
+      setGrade(null);
+    }
+    const reportRunError = (message: string) => {
+      activeRunRef.current = null;
+      setRunning(false);
+      if (!completeCheck({ kind: "error", message })) setSimError(message);
+    };
     const id = crypto.randomUUID();
     activeRunRef.current = id;
-    const source = requireSchematic ? 'schematic' : sourceOverride ?? analysisSource;
-    if (sourceOverride) setAnalysisSource(source);
+    const source = check || requireSchematic ? 'schematic' : sourceOverride ?? analysisSource;
+    if (sourceOverride && !check) setAnalysisSource(source);
     let probes: string[] = [];
     try { if (source === 'deck') probes = validateSimulatorProbes(probeText.split(/[\s,]+/).filter(Boolean)); }
     catch (error) {
-      activeRunRef.current = null;
-      setRunning(false);
-      setSimError(error instanceof Error ? error.message : "Probe selection is invalid.");
+      reportRunError(error instanceof Error ? error.message : "Probe selection is invalid.");
       return;
     }
     let runNetlist = netlist;
     if (source === "schematic") {
       try {
-        if (!prepareCircuit) throw new Error("Wire the circuit in the schematic before running it.");
-        const prepared = prepareCircuit();
+        const prepare = check?.prepare ?? prepareCircuit;
+        if (!prepare) throw new Error("Wire the circuit in the schematic before running it.");
+        const prepared = prepare();
         preparedInvalidationRef.current = prepared.invalidationKey ?? invalidationKey;
         runNetlist = prepared.deck;
         probes = validateSimulatorProbes(prepared.probes ?? probeText.split(/[\s,]+/).filter(Boolean));
-        setProbeText(probes.join(", "));
-        setNetlist(runNetlist);
+        if (!check) {
+          setProbeText(probes.join(", "));
+          setNetlist(runNetlist);
+        }
       } catch (cause) {
         preparedInvalidationRef.current = getCurrentInvalidationKey?.() ?? invalidationKey;
-        activeRunRef.current = null; setRunning(false);
-        setSimError(cause instanceof Error ? cause.message : "Check the schematic wiring before running.");
+        reportRunError(cause instanceof Error ? cause.message : "Check the schematic wiring before running.");
         return;
       }
     }
     const request = { type: "run", id, netlist: runNetlist, probes } satisfies SimulatorWorkerRequest;
     const session = prepareWorker();
     if (!session) {
-      activeRunRef.current = null;
-      setRunning(false);
-      setSimError("The simulator worker could not start. Try reloading this page.");
+      reportRunError("The simulator worker could not start. Try reloading this page.");
       return;
     }
     if (session.phase === "initializing") {
@@ -299,7 +331,7 @@ export function SimulationConsole({
     } else if (session.phase === "ready") {
       dispatchRequest(session, request);
     }
-  }, [cancelSimulation, dispatchRequest, netlist, prepareWorker, probeText, requireSchematic, prepareCircuit, analysisSource, invalidationKey, getCurrentInvalidationKey]);
+  }, [cancelSimulation, completeCheck, dispatchRequest, netlist, prepareWorker, probeText, requireSchematic, prepareCircuit, analysisSource, invalidationKey, getCurrentInvalidationKey]);
 
   useEffect(() => {
     if (previousRunRequestRef.current === runRequest) return;
@@ -307,6 +339,15 @@ export function SimulationConsole({
     const timer = setTimeout(() => { previousRunRequestRef.current = runRequest; runSimulation(runRequestSource); }, 0);
     return () => clearTimeout(timer);
   }, [runRequest, runRequestSource, runSimulation]);
+
+  useEffect(() => {
+    if (!schematicCheck || previousCheckRequestRef.current === schematicCheck) return;
+    const timer = setTimeout(() => {
+      previousCheckRequestRef.current = schematicCheck;
+      runSimulation("schematic", schematicCheck);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [schematicCheck, runSimulation]);
 
   useEffect(() => {
     prepareWorkerRef.current = prepareWorker;
@@ -318,6 +359,7 @@ export function SimulationConsole({
     return () => {
       mountedRef.current = false;
       activeRunRef.current = null;
+      activeCheckRef.current = null;
       autoRunStartedRef.current = false;
       disposeWorker();
     };

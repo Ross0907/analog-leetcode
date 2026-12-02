@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, CircleGauge, FlaskConical, LockKeyhole, Waves } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, CircleGauge, FlaskConical, ListChecks, Waves } from "lucide-react";
 import { challenges, getChallenge } from "../../../lib/challenges";
+import { challengeAssessment } from "../../../lib/challenge-assessment";
 import { BrandMark } from "../../components/brand-mark";
 import { ChallengeWorkbench } from "../../components/challenge-workbench";
 import { ChallengeSplitWorkspace } from "../../components/challenge-split-workspace";
@@ -26,6 +27,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
   if (!challenge) notFound();
   const previous = challenges.find((item) => item.id === challenge.id - 1);
   const next = challenges.find((item) => item.id === challenge.id + 1);
+  const assessment = challengeAssessment(challenge);
 
   return (
     <main className="challenge-page">
@@ -46,7 +48,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
           <div className="challenge-appbar-actions">
             <div className="challenge-quickstats">
               <span className={`difficulty difficulty-${challenge.difficulty.toLowerCase()}`}>{challenge.difficulty}</span>
-              <span><CircleGauge size={14} /> {challenge.acceptance !== null && challenge.attempts > 0 ? `${challenge.acceptance}% acceptance` : "New problem"}</span>
+              <span><CircleGauge size={14} /> {challenge.acceptance !== null && challenge.attempts > 0 ? `${challenge.acceptance}% acceptance` : assessment.label}</span>
               <span><Waves size={14} /> {challenge.analysis}</span>
             </div>
             <Link href="/settings" className="text-button" aria-label="Settings">Settings</Link><ThemeToggle />
@@ -63,6 +65,10 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
             <div className="problem-kicker">PROBLEM {String(challenge.id).padStart(2, "0")} · {challenge.domain.toUpperCase()}</div>
             <h1>{challenge.title}</h1>
             <p className="problem-summary">{challenge.summary}</p>
+            <div className="judge-note">
+              <ListChecks size={18} aria-hidden="true" />
+              <div><strong>{assessment.heading}</strong><p>{assessment.instructions}</p>{challenge.solution && <a href="#submit-answer">Go to answer</a>}</div>
+            </div>
 
             <div className="brief-section">
               <h2>Design objective</h2>
@@ -89,11 +95,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
               <div className="topic-row large">{challenge.topics.map((topic) => <em key={topic}>{topic}</em>)}</div>
             </div>
 
-            {challenge.solution && <PracticeAnswer slug={challenge.slug} solution={challenge.solution} />}
-            <div className="judge-note">
-              <LockKeyhole size={18} />
-              <div><strong>{challenge.judge ? "Automated checks available" : "Simulation practice available"}</strong><p>{challenge.judge ? "Submit your circuit to check its connections, component values, and design requirements. Sign in to save graded progress." : challenge.solution ? "Calculate your answer, compare it with the simulation, then check your calculation above." : "Explore the stated model with probes and compare your measurements against the design objective."}</p></div>
-            </div>
+            {challenge.solution && <PracticeAnswer key={challenge.slug} slug={challenge.slug} solution={challenge.solution} />}
             <div className="brief-section">
               <Link className="button button-small button-quiet" href={`/contribute?kind=solution&track=analog&problem=${challenge.slug}`}>Share a written solution for review</Link>
             </div>

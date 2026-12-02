@@ -13,7 +13,10 @@ test('every catalogue lesson declares native circuits, real probes and a bounded
     for (const name of lesson.recommendedProbes!) assert.ok(lesson.nativeCircuit!.split('\n').some(line => line.startsWith('207 ') && line.endsWith(' ' + name)), `${lesson.slug}: ${name}`);
     if (lesson.analysis === 'Operating point') assert.equal(lesson.preferredInstrument, 'dc');
     if (lesson.analysis === 'Transient') assert.equal(lesson.acquisitionMode, 'restart-record');
-    if (lesson.designChecks?.length) assert.equal(curriculumVariants(lesson).length, 2, 'design tasks have an actual edited native solution witness');
+    assert.ok(lesson.judge || lesson.solution || lesson.designChecks?.length, `${lesson.slug}: has a submission check`);
+    if (lesson.designChecks?.length) {
+      assert.ok(curriculumVariants(lesson).some(variant => variant.name === 'solution' || variant.name === 'out-of-spec'), `${lesson.slug}: has an edited native circuit witness`);
+    }
     for (const prerequisite of lesson.prerequisites ?? []) assert.ok(challenges.some(item=>item.slug===prerequisite), `${lesson.slug}: missing ${prerequisite}`);
   }
 });

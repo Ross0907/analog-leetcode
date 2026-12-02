@@ -369,7 +369,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .practice-answer form > div { display: flex; gap: 6px; flex-wrap: wrap; }
 .practice-answer input { width: 120px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: var(--surface); }
 .practice-answer button { border: 0; border-radius: 5px; padding: 8px 10px; background: var(--amber); color: #19140a; cursor: pointer; }
-.practice-answer [role="status"] { margin-top: 12px; }
+.practice-answer .practice-answer-help { margin-top: 6px; color: var(--muted); }
+.practice-verdict[data-verdict] { margin-top: 12px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-soft); font-size: 12px; }
+.practice-verdict strong { color: var(--red); }
+.practice-verdict[data-verdict="correct"] strong { color: var(--green); }
+.practice-verdict[data-verdict="invalid"] strong { color: var(--amber-dark); }
+.practice-verdict p { margin-top: 3px; }
 .practice-answer details { margin-top: 15px; font-size: 12px; color: var(--muted); }
 .practice-answer summary { cursor: pointer; color: var(--ink); }
 .practice-answer details p { margin-top: 10px; }
@@ -409,6 +414,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .analysis-card > div:nth-child(2) { display: grid; gap: 3px; }.analysis-card span, .analysis-card small { color: #8791a0; font-size: 9px; }.analysis-card strong { color: #354155; font-size: 11px; }
 .judge-note { margin-top: 32px; padding: 14px; display: grid; grid-template-columns: 22px 1fr; gap: 9px; color: #9a650f; border: 1px solid #eddaa9; border-radius: 8px; background: #fffaed; }
 .judge-note strong { display: block; color: #6f4a0e; font-size: 11px; }.judge-note p { margin: 4px 0 0; color: #846a3d; font-size: 10px; line-height: 1.5; }
+.judge-note a { display: inline-block; margin-top: 5px; text-decoration: underline; color: var(--ink); font-size: 11px; font-weight: 700; }
 .simulator-pane { min-width: 0; min-height: 0; overflow: hidden; background: var(--surface); }
 .sim-console { min-height: 100%; display: flex; flex-direction: column; color: var(--ink); background: var(--surface); }
 .analysis-controls { border-bottom: 1px solid var(--line); font-size: 12px; }

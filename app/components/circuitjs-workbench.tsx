@@ -1,7 +1,7 @@
 "use client";
 import { automaticFftCapture } from '../../lib/fft-quality';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Download, FolderOpen, MousePointer2, Pause, Play, Radio, RotateCcw, Save, Share2, Trash2, Waves } from 'lucide-react';
+import { Download, FolderOpen, MousePointer2, Pause, Play, Radio, RotateCcw, Save, Send, Share2, Trash2, Waves } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { stageAnalogContributionCircuit } from '../../lib/analog-contribution-draft';
 import { captureCircuitJs, circuitJsElementName, circuitJsNodeOptions, CIRCUITJS_PROBE_COLORS, MAX_CIRCUITJS_PROBES, readCircuitJsProbe, supportsCircuitJsCurrent, validateCircuitJsText, type CircuitJsApi, type CircuitJsElement, type CircuitJsProbe } from '../../lib/circuitjs';
@@ -11,7 +11,7 @@ import type { CircuitDocument } from '../../lib/circuit-document';
 import { circuitJsGradingDocument } from '../../lib/circuitjs-grading';
 import { generateSpiceDeckFromCircuitDocument } from '../../lib/circuit-spice';
 import { circuitJsCaptureTimeLimit, circuitJsAnalysis, circuitJsAnalysisOptions, circuitJsAnalysisElements, type NativeAnalysisSettings, type NativeSourceOverride } from '../../lib/circuitjs-analysis';
-import { ScopeResult, SimulationConsole } from './simulation-console';
+import { ScopeResult, SimulationConsole, type SchematicCheckRequest } from './simulation-console';
 import { ACQUISITION_SAMPLE_OPTIONS, startCircuitJsAcquisition, type CircuitJsAcquisition } from '../../lib/circuitjs-acquisition';
 import { acquisitionSampleCapacity, MAX_ACQUISITION_SAMPLES } from '../../lib/acquisition-limits';
 import type { JudgeKind } from '../../lib/challenges';
@@ -23,8 +23,8 @@ import { NativeAnalysisControls } from './native-analysis-controls';
 import { SchematicProbeOverlay } from './schematic-probe-overlay';
 import { applyNativeSource } from '../../lib/circuitjs-advanced';
 import ReusableBlockLibrary from './reusable-block-library';
-import DesignCheckPanel from './design-check-panel';
-import type { DesignCheck } from '../../lib/design-checks';
+import DesignCheckPanel, { type DesignCheckFeedback } from './design-check-panel';
+import { evaluateDesignChecks, type DesignCheck } from '../../lib/design-checks';
 import { clearProbeAttachment, currentProbeElementAt, probeAttachment, probeNodeName, probePayloadAppearance, spiceProbeMatches, spiceProbePayloadAppearance } from '../../lib/circuitjs-probes';
 import { formatEngineering } from '../../lib/engineering';
 import { InlineColorPicker } from './color-picker';
@@ -82,6 +82,8 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const [spiceRunning, setSpiceRunning] = useState(false);
   const [gradeAction, setGradeAction] = useState<HTMLDivElement | null>(null);
   const [gradeFeedback, setGradeFeedback] = useState<HTMLDivElement | null>(null);
+  const [schematicCheck, setSchematicCheck] = useState<SchematicCheckRequest | null>(null);
+  const [designCheckFeedback, setDesignCheckFeedback] = useState<{ revision: number; feedback: DesignCheckFeedback } | null>(null);
   const [values, setValues] = useState<Record<string, number>>({});
   const [mode, setMode] = useState<'edit' | 'voltage' | 'current'>('edit');
   const [selectedNode, setSelectedNode] = useState('');
@@ -150,6 +152,9 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const revisionRef = useRef<number | undefined>(undefined);
   const sourceSnapshotsRef = useRef(new Map<CircuitJsElement, string>());
   const [circuitVersion, setCircuitVersion] = useState(0);
+  const currentRevision = nativeApi?.getCircuitRevision?.() ?? circuitVersion;
+  const shownDesignCheck = schematicCheck ? { kind: 'running' } as const
+    : designCheckFeedback?.revision === currentRevision ? designCheckFeedback.feedback : null;
   const nodes = circuitJsNodeOptions(elements);
   const recommendedKey = recommendedProbes?.join('|') ?? '';
   const acceptSpiceResult = useCallback((result: SimulationPayload | null, source?: 'schematic'|'deck') => {
@@ -199,6 +204,53 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     stopLive(); setError(null); setResultSource('spice'); setInstrumentMaximized(false); setTab('instruments');
     if (settingsRef.current.type !== 'transient') setTimeControlsOpen(false);
     setSpiceRunRequest(value => value + 1);
+  }
+  function submitCircuitForTests() {
+    const api = apiRef.current;
+    if (!api || !ready || !designChecks?.length || schematicCheck || capturing || spiceRunning) return;
+    stopLive();
+    setDesignCheckFeedback(null);
+    const getRevision = () => api.getCircuitRevision?.() ?? circuitVersion;
+    let revision = getRevision();
+    setSchematicCheck({
+      prepare: () => {
+        try {
+          const options = circuitJsAnalysisOptions(api);
+          const preset = { ...starterSettings, acSource: starterSettings.acSource ?? options.sources[0]?.index };
+          const requiredSourceIndices = [
+            ...Object.keys(preset.sourceOverrides ?? {}).map(Number),
+            ...(preset.type === 'ac-sweep' && preset.acSource !== undefined ? [preset.acSource] : []),
+            ...(preset.type === 'dc-sweep' && preset.dcSource !== undefined ? [preset.dcSource] : []),
+          ];
+          if (requiredSourceIndices.some(index => !options.sources.some(source => source.index === index))) {
+            throw new Error('Restore the lesson’s input sources before submitting the circuit.');
+          }
+          const prepared = circuitJsAnalysis(api, preset);
+          const probeName = (name: string) => name.toLowerCase().replace(/^v\(([^)]+)\)$/, '$1');
+          const targets = new Set(designChecks.flatMap(check => check.subtractNode ? [check.node, check.subtractNode] : [check.node]).map(probeName));
+          const probes = [...new Set([
+            ...prepared.probes,
+            ...prepared.currentBindings.map(binding => binding.expression),
+          ].filter(probe => targets.has(probeName(probe))))];
+          if (!probes.length) throw new Error('Restore the lesson’s labeled measurement nodes before submitting the circuit.');
+          return { ...prepared, probes, invalidationKey: currentInvalidationKey() };
+        } finally {
+          revision = getRevision();
+        }
+      },
+      finish: outcome => {
+        if (!mountedRef.current) return;
+        setSchematicCheck(null);
+        if (outcome.kind === 'cancelled' || revision !== getRevision()) {
+          setDesignCheckFeedback({ revision: getRevision(), feedback: { kind: 'error', message: 'The circuit or analysis changed during testing. Submit the circuit again.' } });
+          return;
+        }
+        const feedback: DesignCheckFeedback = outcome.kind === 'result'
+          ? { kind: 'result', results: evaluateDesignChecks(designChecks, outcome.payload) }
+          : outcome;
+        setDesignCheckFeedback({ revision, feedback });
+      },
+    });
   }
   function startLive() {
     const api = apiRef.current; if (!api) return;
@@ -306,6 +358,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     mountedRef.current = true;
     let initialized = false;
     let observedElements: CircuitJsElement[] = [];
+    let observedRevision: number | undefined;
     let detach = () => {};
     const started = Date.now();
     const timer = setInterval(() => {
@@ -487,10 +540,11 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         return;
       }
       setRunning(api.isRunning());
-      // Paused edits change the native element list before the next solve. Refresh
-      // source forms only when identities change, without polling waveform values.
+      // Observe paused edits before the next solve without polling waveform values.
       const currentElements = api.getElements();
-      if (currentElements.length !== observedElements.length || currentElements.some((element, index) => element !== observedElements[index])) {
+      const currentRevision = api.getCircuitRevision?.();
+      if (currentRevision !== observedRevision || currentElements.length !== observedElements.length || currentElements.some((element, index) => element !== observedElements[index])) {
+        observedRevision = currentRevision;
         observedElements = currentElements;
         setCircuitVersion(value => value + 1);
       }
@@ -627,7 +681,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   }
   useEffect(() => { captureRef.current = () => { void capture(); }; });
   useEffect(() => {
-    if(fftQuality!=='auto' || !['spectrum','all'].includes(instrumentView) || !displayedPayload || displayedPayload.analysis!=='transient' || !ready || capturing || spiceRunning || (resultSource==='spice'&&!spiceLinked) || autoFftRecordsRef.current.has(displayedPayload.x)) return;
+    if(fftQuality!=='auto' || !['spectrum','all'].includes(instrumentView) || !displayedPayload || displayedPayload.analysis!=='transient' || !ready || capturing || spiceRunning || schematicCheck || (resultSource==='spice'&&!spiceLinked) || autoFftRecordsRef.current.has(displayedPayload.x)) return;
     const timer=setTimeout(()=>{
       autoFftRecordsRef.current.add(displayedPayload.x);
       try { const request=automaticFftCapture(displayedPayload.x,displayedPayload.traces,apiRef.current ? circuitJsCaptureTimeLimit(apiRef.current) : 10); if(request){autoFftPendingRef.current=true;requestFftCapture(request);} }
@@ -651,6 +705,11 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       <button type="button" disabled={!ready || capturing} onClick={() => { apiRef.current?.setSimRunning(!running); setRunning(!running); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Run'}</button>
       <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(false)}><Save size={15}/> Save</button>
       {analysis?.judge && <div className={styles.gradeAction} ref={setGradeAction}/>}
+      {analysis && !analysis.judge && Boolean(designChecks?.length) && <div className={styles.gradeAction}>
+        <button type="button" disabled={!ready || capturing || spiceRunning || Boolean(schematicCheck)} onClick={submitCircuitForTests}>
+          <Send size={15} aria-hidden="true" /> {schematicCheck ? 'Testing circuit…' : 'Submit circuit'}
+        </button>
+      </div>}
       <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(true)}><Download size={15}/> Export</button>
       {(analysis?.challengeSlug || fillWindow) && <button type="button" disabled={!ready || capturing} onClick={openCircuitContribution}>
         <Share2 size={15} aria-hidden="true" /> {analysis?.challengeSlug ? 'Share circuit for review' : 'Propose a question with this circuit'}
@@ -664,6 +723,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     </div>
     {shareError && <p className={`${styles.error} ${styles.shareError}`} role="alert">{shareError}</p>}
     {analysis?.judge && <div className={styles.gradeFeedback} aria-live="polite" aria-atomic="true" ref={setGradeFeedback}/>}
+    {analysis && !analysis.judge && Boolean(designChecks?.length) && <DesignCheckPanel feedback={shownDesignCheck}/>}
     {updatedStarter && <div className={styles.starterNotice}><span>An updated starter is available. Your saved circuit is open.</span><button type="button" disabled={!ready || capturing} onClick={restoreStarter}>Load updated starter</button><button type="button" onClick={() => setUpdatedStarter(false)}>Keep my circuit</button></div>}
     {modelNote && <details className={styles.wiringSteps}><summary>Model notes</summary><p>{modelNote}</p></details>}
     {wiringInstructions && <details className={styles.wiringSteps} open><summary>Wiring guide</summary><p>Connect the supplied parts to build the starter circuit.</p><ol>{wiringInstructions.map((step) => <li key={step}>{step}</li>)}</ol></details>}
@@ -732,10 +792,10 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     {analysis && <div ref={analysisRef} className={styles.analysisPane}>
       <SimulationConsole {...analysis} prepareCircuit={prepareCircuit} prepareGrading={analysis.judge ? prepareGrading : undefined} onResult={acceptSpiceResult} onRunningChange={setSpiceRunning} onError={setError} runRequest={spiceRunRequest} runRequestSource="schematic" hideWaveforms compact getCurrentInvalidationKey={currentInvalidationKey} invalidationKey={JSON.stringify([nativeApi?.getCircuitRevision?.() ?? circuitVersion, analysisSettings, duration, samples])}
         gradePlacement={analysis.judge ? { action: gradeAction, feedback: gradeFeedback, disabled: !ready || capturing } : undefined}
+        schematicCheck={schematicCheck}
         settingsSlot={<NativeAnalysisControls api={nativeApi} settings={{ ...analysisSettings, duration: Number(duration), samples: Number(samples) }} onChange={setAnalysisSettings} onApplySource={applySource} section="sources"/>}/>
       {modelNotes.map(note => <p className={styles.note} key={note}>{note}</p>)}
     </div>}
-    {designChecks?.length ? <DesignCheckPanel checks={designChecks} result={spicePayload}/> : null}
     <details ref={probeDetailsRef} className={styles.probeDetails}><summary>Probes &amp; capture settings <span>{probes.length} channels · {Number(samples).toLocaleString('en-US')} samples</span></summary>
     <div className={styles.probeScroll} style={{ height: probeHeight }}>
     <div className={styles.probePanel}>

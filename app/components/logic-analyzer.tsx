@@ -125,7 +125,7 @@ export function LogicAnalyzer({ payload, recordDuration }: { payload: Simulation
     </div>
     <AxisRangeControls x={[visibleStart,visibleEnd]} xUnit="s" xBounds={[start,end]} onApply={range => { const span=end-start; if(span>0)setView({start:Math.max(0,(range[0]-start)/span),end:Math.min(1,(range[1]-start)/span)}); }}/>
     <CursorValueInput label="Logic cursor position" value={cursorTime} minimum={visibleStart} maximum={visibleEnd} unit="s" onChange={value=>setCursor((value-visibleStart)/(visibleEnd-visibleStart))}/>
-    <p className={styles.note}>X / unknown: red dashed rails and X labels mark voltages between the thresholds.</p>
+    <p className={styles.note}>Red dashed edges and rails mark time spent between the logic thresholds (X).</p>
     {high <= low ? <p role="alert">The high threshold must exceed the low threshold.</p> : channels.length === 0 ? <p>Add a voltage probe to view digital states.</p> : <>
       <div className={styles.logicRows}>{channels.map((trace, channel) => {
         const appearance = appearances[trace.id];

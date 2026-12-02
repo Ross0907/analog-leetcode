@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronRight, Filter, Search, SlidersHorizontal } from "lucide-react";
 import { challenges, type Difficulty, type Domain } from "../../lib/challenges";
+import { challengeAssessment } from "../../lib/challenge-assessment";
 import { readPracticeProgress } from "../../lib/practice-progress";
 
 const difficulties: Array<Difficulty | "All"> = ["All", "Foundation", "Intermediate", "Advanced", "Expert"];
@@ -95,7 +96,7 @@ export function ProblemExplorer() {
               <span className="catalog-problem">
                 <strong><i>{String(challenge.id).padStart(2, "0")}</i>{challenge.title}</strong>
                 <small>{challenge.summary}</small>
-                <span className="topic-row">{challenge.judge && <em>Auto-graded</em>}{challenge.topics.slice(0, 3).map((topic) => <em key={topic}>{topic}</em>)}</span>
+                <span className="topic-row"><em>{challengeAssessment(challenge).label}</em>{challenge.topics.slice(0, 3).map((topic) => <em key={topic}>{topic}</em>)}</span>
               </span>
               <span><i className={`difficulty difficulty-${challenge.difficulty.toLowerCase()}`}>{challenge.difficulty}</i></span>
               <span className="domain-cell">{challenge.domain}</span>

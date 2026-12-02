@@ -28,7 +28,11 @@ export function logicPath(time: readonly number[], values: readonly number[], st
     const next = logicState(values[i]!, low, high); if (next === state) continue;
     segment(time[i]!);
     if (++transitions > maximumTransitions) return {path:path.join(' '),unknownPath:unknownPath.join(' '),unknown,truncated:true};
-    if (state !== 'X' && next !== 'X') path.push(`M${position(time[i]!)} ${state === 1 ? 9 : 37}V${next === 1 ? 9 : 37}`);
+    const edge = position(time[i]!);
+    // Mark both boundaries of an unknown interval. Short intervals can be
+    // narrower than a pixel, while their transition still spans the two rails.
+    if (state === 'X' || next === 'X') unknownPath.push(`M${edge} 9V37`);
+    else path.push(`M${edge} ${state === 1 ? 9 : 37}V${next === 1 ? 9 : 37}`);
     state = next; began = time[i]!;
   }
   segment(capturedEnd);
