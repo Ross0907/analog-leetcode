@@ -7,29 +7,32 @@ import {
   formatRankingValue,
   type RankingMetric,
   type RankingMetricId,
+  type RankingValues,
   type SolutionRankingResponse,
 } from "../../lib/solution-ranking";
 import styles from "./solution-rankings.module.css";
 
-type RankingView = { metric: RankingMetricId; revision: number } &
+type RankingView = { slug: string; metric: RankingMetricId; revision: number; value?: number } &
   ({ kind: "ready"; data: SolutionRankingResponse } | { kind: "error" });
 
-export function SolutionRankings({ slug, metrics, title = "Solution rankings", detailed = false }: {
+export function SolutionRankings({ slug, metrics, title, detailed = false, submission }: {
   slug: string;
   metrics: readonly RankingMetric[];
   title?: string;
   detailed?: boolean;
+  submission?: { measurements: RankingValues; ranked: boolean };
 }) {
   const id = useId();
   const sectionRef = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState(metrics[0]?.id);
-  const [visible, setVisible] = useState(detailed);
+  const [visible, setVisible] = useState(false);
   const [revision, setRevision] = useState(0);
   const [view, setView] = useState<RankingView | null>(null);
   const metric = metrics.find((item) => item.id === selected) ?? metrics[0];
+  const shouldLoad = visible || detailed || Boolean(submission);
 
   useEffect(() => {
-    if (visible) return;
+    if (shouldLoad) return;
     const section = sectionRef.current;
     if (!section) return;
     if (typeof IntersectionObserver === "undefined") {
@@ -44,7 +47,7 @@ export function SolutionRankings({ slug, metrics, title = "Solution rankings", d
     }, { rootMargin: "100px 0px" });
     observer.observe(section);
     return () => observer.disconnect();
-  }, [visible]);
+  }, [shouldLoad]);
 
   useEffect(() => {
     function refresh(event: Event) {
@@ -55,11 +58,14 @@ export function SolutionRankings({ slug, metrics, title = "Solution rankings", d
   }, [slug]);
 
   const metricId = metric?.id;
+  const submittedValue = metricId ? submission?.measurements[metricId] : undefined;
   useEffect(() => {
-    if (!visible || !metricId) return;
+    if (!shouldLoad || !metricId) return;
     const request = new AbortController();
-    const key = { metric: metricId, revision };
-    void fetch(`/api/solution-rankings/${encodeURIComponent(slug)}?metric=${encodeURIComponent(metricId)}`, {
+    const key = { slug, metric: metricId, revision, value: submittedValue };
+    const query = new URLSearchParams({ metric: metricId });
+    if (submittedValue !== undefined) query.set("value", String(submittedValue));
+    void fetch(`/api/solution-rankings/${encodeURIComponent(slug)}?${query}`, {
       cache: "no-store",
       signal: request.signal,
     }).then(async (response) => {
@@ -70,19 +76,23 @@ export function SolutionRankings({ slug, metrics, title = "Solution rankings", d
       if (!request.signal.aborted) setView({ ...key, kind: "error" });
     });
     return () => request.abort();
-  }, [metricId, revision, slug, visible]);
+  }, [metricId, revision, shouldLoad, slug, submittedValue]);
 
   if (!metric) return null;
-  const current = view?.metric === metric.id && view.revision === revision ? view : null;
+  const current = view?.slug === slug && view.metric === metric.id && view.revision === revision && view.value === submittedValue ? view : null;
   const data = current?.kind === "ready" ? current.data : null;
   const Direction = metric.direction === "higher" ? ArrowUp : ArrowDown;
+  const best = data?.personalBest;
+  const comparison = data?.comparison;
+  const matchesBest = submission?.ranked && best && best.value === submittedValue;
+  const showProjection = comparison && comparison.others > 0 && !matchesBest;
 
   return (
-    <section id="solution-rankings" ref={sectionRef} aria-labelledby={`${id}-title`} className={`${styles.board}${detailed ? ` ${styles.detailed}` : ""}`}>
+    <section id={submission ? `${id}-comparison` : "solution-rankings"} ref={sectionRef} aria-labelledby={`${id}-title`} className={`${styles.board}${detailed ? ` ${styles.detailed}` : ""}${submission ? ` ${styles.submission}` : ""}`}>
       <header className={styles.boardHeader}>
         <div className={styles.boardTitle}>
           <Trophy size={16} aria-hidden="true" />
-          <h2 id={`${id}-title`}>{title}</h2>
+          <h2 id={`${id}-title`}>{title ?? (submission ? "Ranking comparison" : "Solution rankings")}</h2>
         </div>
         <Link className={styles.boardLink} href={detailed ? `/problems/${slug}` : `/leaderboard?problem=${slug}`}>
           {detailed ? "Open problem" : "Full rankings"} <ArrowRight size={13} aria-hidden="true" />
@@ -102,10 +112,25 @@ export function SolutionRankings({ slug, metrics, title = "Solution rankings", d
         </div>
       </div>
 
-      {!current && <p className={styles.message} role="status">Loading rankings…</p>}
+      {submittedValue !== undefined && (
+        <div className={styles.submissionMeasure}>
+          <div><span>This submission</span><strong>{formatRankingValue(submittedValue, metric)}</strong></div>
+          {showProjection && (
+            <div className={styles.personalRank} aria-live="polite">
+              <strong>Projected rank #{comparison.rank.toLocaleString("en-US")}</strong>
+              <span>
+                {comparison.percentile !== null && `Better than ${comparison.percentile.toLocaleString("en-US", { maximumFractionDigits: 1 })}% of other designers`}
+                {comparison.tied > 0 && ` · ${comparison.tied.toLocaleString("en-US")} with the same result`}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {shouldLoad && !current && <div className={styles.message} role="status">Loading rankings…</div>}
       {current?.kind === "error" && (
         <div className={styles.message}>
-          <p role="status">Rankings are temporarily unavailable.</p>
+          <div role="status">Rankings are temporarily unavailable.</div>
           <button className={styles.retry} type="button" onClick={() => setRevision((value) => value + 1)}>Retry</button>
         </div>
       )}
@@ -113,7 +138,7 @@ export function SolutionRankings({ slug, metrics, title = "Solution rankings", d
         <div className={styles.empty}>
           <BarChart3 size={23} aria-hidden="true" />
           <p><strong>No ranked solutions yet</strong></p>
-          <p>Sign in and submit a passing circuit to set the first benchmark.</p>
+          <p>{submission ? "The chart will populate as designers save passing circuits." : "Sign in and submit a passing circuit to set the first benchmark."}</p>
         </div>
       ) : (
         <>
@@ -132,49 +157,68 @@ export function SolutionRankings({ slug, metrics, title = "Solution rankings", d
               )}
             </div>
           )}
-          <Distribution key={metric.id} data={data} metric={metric} />
-          <div className={styles.tableWrap}>
-            <table>
-              <caption className="sr-only">Top solutions by {metric.label}</caption>
-              <thead><tr><th scope="col">Rank</th><th scope="col">Designer</th><th scope="col">Result</th></tr></thead>
-              <tbody>
-                {data.entries.map((entry) => (
-                  <tr key={entry.alias} className={entry.isYou ? styles.yourRow : undefined}>
-                    <td>#{entry.rank}</td>
-                    <td>{entry.isYou ? "You" : entry.alias}</td>
-                    <td>{formatRankingValue(entry.value, metric)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className={styles.footnote}>
-            {data.entries.length < data.total ? `Showing the top ${data.entries.length}. ` : ""}
-            Each designer contributes one best verified result to this metric.
-          </p>
+          <Distribution key={metric.id} data={data} metric={metric} submittedValue={submittedValue} />
+          {submission ? (
+            <details className={styles.standings}>
+              <summary>Top ranked solutions</summary>
+              <RankingStandings metric={metric} data={data} />
+            </details>
+          ) : <RankingStandings metric={metric} data={data} />}
         </>
       ))}
     </section>
   );
 }
 
-function Distribution({ data, metric }: { data: SolutionRankingResponse; metric: RankingMetric }) {
+function RankingStandings({ metric, data }: { metric: RankingMetric; data: SolutionRankingResponse }) {
+  return (
+    <>
+      <div className={styles.tableWrap}>
+        <table>
+          <caption className="sr-only">Top solutions by {metric.label}</caption>
+          <thead><tr><th scope="col">Rank</th><th scope="col">Designer</th><th scope="col">Result</th></tr></thead>
+          <tbody>
+            {data.entries.map((entry) => (
+              <tr key={entry.alias} className={entry.isYou ? styles.yourRow : undefined}>
+                <td>#{entry.rank}</td>
+                <td>{entry.isYou ? "You" : entry.alias}</td>
+                <td>{formatRankingValue(entry.value, metric)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={styles.footnote}>
+        {data.entries.length < data.total ? `Showing the top ${data.entries.length}. ` : ""}
+        Each designer contributes one best verified result to this metric.
+      </p>
+    </>
+  );
+}
+
+function Distribution({ data, metric, submittedValue }: { data: SolutionRankingResponse; metric: RankingMetric; submittedValue?: number }) {
   const [selectedBin, setSelectedBin] = useState<number | null>(null);
   const histogram = data.histogram;
   const first = histogram[0];
   const last = histogram.at(-1);
   const largest = Math.max(1, ...histogram.map(({ count }) => count));
-  const bestValue = data.personalBest?.value;
-  const bestIndex = bestValue === undefined || !first || !last ? -1 : histogram.length === 1 ? 0
-    : Math.min(histogram.length - 1, Math.floor((bestValue - first.lower) / (last.upper - first.lower) * histogram.length));
-  const activeBin = selectedBin === null ? histogram[bestIndex] : histogram[selectedBin];
+  if (!first || !last) return null;
+  const min = first.lower;
+  const max = last.upper;
+  function bucketIndex(value: number | undefined) {
+    if (value === undefined || value < min || value > max) return -1;
+    if (histogram.length === 1) return 0;
+    return Math.min(histogram.length - 1, Math.floor((value - min) / (max - min) * histogram.length));
+  }
+  const bestIndex = bucketIndex(data.personalBest?.value);
+  const submittedIndex = bucketIndex(submittedValue);
+  const activeBin = histogram[selectedBin ?? (submittedIndex >= 0 ? submittedIndex : bestIndex)];
   const describeBin = ({ lower, upper, count }: typeof histogram[number]) => {
     const range = lower === upper ? formatRankingValue(lower, metric)
       : `${formatRankingValue(lower, metric)}–${formatRankingValue(upper, metric)}`;
     return `${range} · ${count.toLocaleString("en-US")} ${count === 1 ? "designer" : "designers"}`;
   };
 
-  if (!first || !last) return null;
   return (
     <figure className={styles.distribution}>
       <figcaption>
@@ -186,10 +230,11 @@ function Distribution({ data, metric }: { data: SolutionRankingResponse; metric:
           <button
             type="button"
             key={`${bin.lower}:${bin.upper}`}
-            aria-label={describeBin(bin)}
+            aria-label={submittedIndex === index ? `${describeBin(bin)} · This submission` : describeBin(bin)}
             aria-pressed={selectedBin === index}
             title={describeBin(bin)}
             data-personal={bestIndex === index || undefined}
+            data-submission={submittedIndex === index || undefined}
             onClick={() => setSelectedBin(index)}
             style={{ "--bar-height": `${bin.count / largest * 100}%` } as CSSProperties}
           >
@@ -201,6 +246,10 @@ function Distribution({ data, metric }: { data: SolutionRankingResponse; metric:
         <span>{formatRankingValue(first.lower, metric)}</span>
         {last.upper !== first.lower && <span>{formatRankingValue(last.upper, metric)}</span>}
       </div>
+      {submittedIndex >= 0 && <p className={styles.submissionLegend}>This submission</p>}
+      {submittedValue !== undefined && submittedIndex === -1 && (
+        <p className={styles.binReadout}>This submission is {submittedValue < min ? "below" : "above"} the range of ranked results.</p>
+      )}
       {activeBin && <p className={styles.binReadout} aria-live="polite">{describeBin(activeBin)}</p>}
     </figure>
   );

@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AlertTriangle, Check, Clock3, Cpu, FileCode2, Play, RotateCcw, Send, ShieldCheck, Trophy, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Clock3, Cpu, FileCode2, Play, RotateCcw, Send, ShieldCheck, X } from "lucide-react";
 import type { JudgeKind } from "../../lib/challenges";
 import type { CircuitDocument } from "../../lib/circuit-document";
 import { formatEngineering } from "../../lib/engineering";
-import { formatRankingValue, solutionRankingMetrics, type RankingValues } from "../../lib/solution-ranking";
+import { signInPath } from "../../lib/auth-policy";
+import { solutionRankingMetrics, type RankingValues } from "../../lib/solution-ranking";
 import {
   SIMULATOR_RUN_TIMEOUT_MS,
   SIMULATOR_WORKER_INITIALIZATION_TIMEOUT_MS,
@@ -17,6 +18,7 @@ import {
   type SimulatorWorkerRequest,
 } from "../../lib/simulator-contract";
 import { ScopeResult } from "./scope-result";
+import { SolutionRankings } from "./solution-rankings";
 import { validateSimulatorProbes } from "../../lib/simulator-netlist-policy";
 
 type GradeResponse = {
@@ -108,6 +110,8 @@ export function SimulationConsole({
   const [grade, setGrade] = useState<GradeFeedback | null>(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showSubmission, setShowSubmission] = useState(true);
+  const submissionId = useId();
   const workerSessionRef = useRef<SimulatorWorkerSession | null>(null);
   const activeRunRef = useRef<string | null>(null);
   const autoRunStartedRef = useRef(false);
@@ -377,6 +381,7 @@ export function SimulationConsole({
 
   async function submitSolution() {
     if (!challengeSlug || !judge || submitting || gradePlacement?.disabled) return;
+    setShowSubmission(true);
     const submissionSequence = ++submissionSequenceRef.current;
     let submittedDocument: CircuitDocument | undefined;
     try {
@@ -436,31 +441,32 @@ export function SimulationConsole({
     </button>
   ) : null;
   const result = grade?.kind === "result" ? grade.result : null;
-  const rankingMeasurements = result?.passed && result.ranking && challengeSlug ? solutionRankingMetrics(challengeSlug).flatMap(metric => {
-    const value = result.ranking?.[metric.id];
-    return typeof value === "number" ? [`${metric.label} ${formatRankingValue(value, metric)}`] : [];
-  }) : [];
+  const rankingMetrics = result?.passed && result.ranking && challengeSlug ? solutionRankingMetrics(challengeSlug) : [];
   const gradeCard = result ? (
-    <div className={result.passed ? "grade-card passed" : "grade-card failed"} aria-live={gradePlacement?.feedback ? undefined : "polite"}>
+    <div className={result.passed ? "grade-card passed" : "grade-card failed"}>
       <div className="grade-mark">{result.passed ? <Check size={24} /> : <X size={24} />}</div>
       <div className="grade-summary">
         <span>{result.passed ? "Fixed-topology check passed" : "Fixed-topology check failed"}</span>
         <strong>{result.summary}</strong>
-        <small>{result.persisted ? "Saved to your profile." : result.authenticated ? "Grade received. Submit again to retry saving." : "Guest result. Sign in before submitting to save your attempts."}</small>
-        {rankingMeasurements.length > 0 && challengeSlug && <>
-          <small aria-label="Ranking measurements">{rankingMeasurements.join(" · ")}</small>
-          <Link className="grade-ranking-link" href={`/leaderboard?problem=${encodeURIComponent(challengeSlug)}`}>
-            <Trophy size={13} aria-hidden="true" /> Compare solution rankings
+        <small>{result.persisted ? "Saved to your profile." : result.authenticated ? "Grade received. Submit again to retry saving." : "Guest result."}</small>
+        {!result.authenticated && challengeSlug && (
+          <Link className="grade-ranking-link" href={signInPath(`/problems/${challengeSlug}`)} target="_blank" rel="noopener" prefetch={false}>
+            Sign in to rank (new tab)
           </Link>
-        </>}
+        )}
       </div>
-      <div className="grade-diagnostics">
-        {result.diagnostics.map((diagnostic) => (
-          <span key={diagnostic.label} className={diagnostic.passed ? "ok" : "not-ok"}>
-            {diagnostic.passed ? <Check size={13} /> : <X size={13} />} {diagnostic.label} <b>{diagnostic.value}</b>
-          </span>
-        ))}
-      </div>
+      {result.diagnostics.length > 0 && (
+        <details className="grade-checks" open={!result.passed}>
+          <summary>{result.diagnostics.filter(item => item.passed).length} of {result.diagnostics.length} checks passed</summary>
+          <div className="grade-diagnostics">
+            {result.diagnostics.map((diagnostic) => (
+              <span key={diagnostic.label} className={diagnostic.passed ? "ok" : "not-ok"}>
+                {diagnostic.passed ? <Check size={13} /> : <X size={13} />} {diagnostic.label} <b>{diagnostic.value}</b>
+              </span>
+            ))}
+          </div>
+        </details>
+      )}
       <div className="grade-score"><strong>{result.score}</strong><span>/ 100</span></div>
     </div>
   ) : grade && grade.kind !== "result" ? (
@@ -472,11 +478,30 @@ export function SimulationConsole({
       </div>
     </div>
   ) : null;
+  const submissionPanel = (grade || submitting) && (
+    <section className="submission-results" aria-labelledby={`${submissionId}-title`}>
+      <header className="submission-results-header">
+        <h2 id={`${submissionId}-title`}>Submission result</h2>
+        <p aria-live="polite" data-verdict={result ? result.passed ? 'accepted' : 'failed' : undefined}>
+          {submitting ? 'Checking circuit…' : result ? result.passed ? 'Accepted' : 'Not accepted' : 'Submission needs attention'}
+        </p>
+        <button className="button button-small" type="button" aria-controls={`${submissionId}-body`} aria-expanded={showSubmission} onClick={() => setShowSubmission(value => !value)}>
+          {showSubmission ? 'Hide results' : 'Show results'} <ChevronDown size={14} aria-hidden="true" />
+        </button>
+      </header>
+      <div id={`${submissionId}-body`} className="submission-results-body" hidden={!showSubmission}>
+        {gradeCard}
+        {challengeSlug && result?.ranking && rankingMetrics.length > 0 && (
+          <SolutionRankings key={challengeSlug} slug={challengeSlug} metrics={rankingMetrics} submission={{ measurements: result.ranking, ranked: result.persisted }} />
+        )}
+      </div>
+    </section>
+  );
 
   return (
     <div className={`sim-console${compact ? ' sim-console-compact' : ''}`}>
       {gradePlacement?.action && submitButton && createPortal(submitButton, gradePlacement.action)}
-      {gradePlacement?.feedback && gradeCard && createPortal(gradeCard, gradePlacement.feedback)}
+      {gradePlacement?.feedback && submissionPanel && createPortal(submissionPanel, gradePlacement.feedback)}
       <div className="sim-toolbar">
         <div className="sim-mode"><span className="ready-dot" /> SPICE <small>AC · DC · transient</small></div>
         <div className="sim-actions">
@@ -559,7 +584,7 @@ export function SimulationConsole({
         </div>
       )}
 
-      {!gradePlacement && gradeCard}
+      {!gradePlacement && submissionPanel}
     </div>
   );
 }

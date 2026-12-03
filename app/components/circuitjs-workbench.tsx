@@ -697,6 +697,12 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   return <section className={styles.workbench} data-fill-window={fillWindow || undefined} data-resizing={resizing || undefined} aria-label="CircuitJS schematic and simulation workspace">
     <NativeColorPickerBridge frame={iframeRef} ready={ready}/>
     <div className={styles.toolbar}>
+      {analysis?.judge && <div className={styles.gradeAction} ref={setGradeAction}/>}
+      {analysis && !analysis.judge && Boolean(designChecks?.length) && <div className={styles.gradeAction}>
+        <button type="button" disabled={!ready || capturing || spiceRunning || Boolean(schematicCheck)} onClick={submitCircuitForTests}>
+          <Send size={15} aria-hidden="true" /> {schematicCheck ? 'Testing circuit…' : 'Submit circuit'}
+        </button>
+      </div>}
       <button type="button" aria-pressed={tab === 'editor'} onClick={() => navigate('editor')}><MousePointer2 size={16}/> Schematic</button>
       <button type="button" aria-pressed={tab === 'instruments'} onClick={() => navigate('instruments')}><Waves size={16}/> Oscilloscope &amp; FFT</button>
       {analysis && <button type="button" onClick={() => navigate('analysis')}>SPICE settings</button>}
@@ -704,12 +710,6 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       <span className={styles.spacer}/>
       <button type="button" disabled={!ready || capturing} onClick={() => { apiRef.current?.setSimRunning(!running); setRunning(!running); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Run'}</button>
       <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(false)}><Save size={15}/> Save</button>
-      {analysis?.judge && <div className={styles.gradeAction} ref={setGradeAction}/>}
-      {analysis && !analysis.judge && Boolean(designChecks?.length) && <div className={styles.gradeAction}>
-        <button type="button" disabled={!ready || capturing || spiceRunning || Boolean(schematicCheck)} onClick={submitCircuitForTests}>
-          <Send size={15} aria-hidden="true" /> {schematicCheck ? 'Testing circuit…' : 'Submit circuit'}
-        </button>
-      </div>}
       <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(true)}><Download size={15}/> Export</button>
       {(analysis?.challengeSlug || fillWindow) && <button type="button" disabled={!ready || capturing} onClick={openCircuitContribution}>
         <Share2 size={15} aria-hidden="true" /> {analysis?.challengeSlug ? 'Share circuit for review' : 'Propose a question with this circuit'}
@@ -722,7 +722,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       }}/>
     </div>
     {shareError && <p className={`${styles.error} ${styles.shareError}`} role="alert">{shareError}</p>}
-    {analysis?.judge && <div className={styles.gradeFeedback} aria-live="polite" aria-atomic="true" ref={setGradeFeedback}/>}
+    {analysis?.judge && <div className={styles.gradeFeedback} ref={setGradeFeedback}/>}
     {analysis && !analysis.judge && Boolean(designChecks?.length) && <DesignCheckPanel feedback={shownDesignCheck}/>}
     {updatedStarter && <div className={styles.starterNotice}><span>An updated starter is available. Your saved circuit is open.</span><button type="button" disabled={!ready || capturing} onClick={restoreStarter}>Load updated starter</button><button type="button" onClick={() => setUpdatedStarter(false)}>Keep my circuit</button></div>}
     {modelNote && <details className={styles.wiringSteps}><summary>Model notes</summary><p>{modelNote}</p></details>}

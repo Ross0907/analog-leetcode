@@ -239,6 +239,68 @@
 .detailed .tableWrap table { font-size: 13px; }
 .detailed .tableWrap th, .detailed .tableWrap td { padding: 9px 18px; }
 
+.submission { margin: 0; }
+.submission .boardHeader, .submission .metricPanel { padding-block: 9px; }
+.submission .metricPanel {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: center;
+}
+
+.submissionMeasure {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--blue) 8%, var(--surface));
+}
+
+.submissionMeasure > div { display: grid; gap: 3px; }
+.submissionMeasure span { color: var(--ink-soft); font-size: 11px; line-height: 1.45; }
+.submissionMeasure strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+.submissionMeasure .personalRank strong { font-size: 13px; }
+.submission .personal { padding: 7px 10px; }
+.submission .empty { padding-block: 14px; }
+.submission .distribution { padding-block: 10px; }
+.submission .histogram { height: 76px; }
+.submission .histogram button { align-items: flex-end; min-height: 0; padding: 0; border: 0; background: transparent; }
+.submission .histogram button[data-submission]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--blue);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.submission .histogram button:hover, .submission .histogram button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+
+.submissionLegend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 7px 0 0;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.submissionLegend::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--blue);
+  border-radius: 2px;
+}
+
+.standings { border-top: 1px solid var(--line); }
+.standings > summary { padding: 9px 14px; color: var(--ink); font-size: 12px; font-weight: 650; cursor: pointer; }
+.standings[open] > summary { border-bottom: 1px solid var(--line); }
+.standings .tableWrap { max-height: 180px; }
+.standings thead th { position: sticky; top: 0; }
+
 .directoryHero { padding: 64px 0 30px; }
 .directoryHero h1 { margin: 0 0 11px; color: var(--ink); font-size: clamp(32px, 5vw, 54px); line-height: 1.05; letter-spacing: -.045em; }
 .directoryHero p { max-width: 580px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }

@@ -43,10 +43,12 @@
 .workbench .gradeAction button {
   color: var(--work-ink);
   border-color: var(--green);
-  background: color-mix(in srgb, var(--green) 14%, var(--work-bg));
+  background: light-dark(#ddf5ec, #193f36);
+  padding-inline: 13px;
+  font-size: 12px;
   font-weight: 700;
 }
-.workbench .gradeAction button:hover { background: color-mix(in srgb, var(--green) 23%, var(--work-bg)); }
+.workbench .gradeAction button:hover { background: light-dark(#cceee0, #235245); }
 .gradeFeedback :global(.grade-card) {
   min-height: 0;
   padding: 10px;

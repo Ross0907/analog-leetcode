@@ -3,20 +3,37 @@ import { solutionRankingMetrics, type SolutionRankingResponse } from '../../lib/
 
 const problem = 'precision-voltage-divider';
 
-test('a verified guest result links to its live problem board without entering the rankings', async ({ page }) => {
+test('a guest can submit directly from the editor and compare the accepted circuit in place', async ({ page }) => {
   await page.goto(`/problems/${problem}`);
+  await page.getByRole('button', { name: 'Hide description', exact: true }).click();
   const submit = page.getByRole('button', { name: 'Submit circuit', exact: true });
   await expect(submit).toBeEnabled({ timeout: 45_000 });
   const response = page.waitForResponse(item => new URL(item.url()).pathname === '/api/grade' && item.request().method() === 'POST');
   await submit.click();
   const verdict = await (await response).json();
   expect(verdict).toMatchObject({ passed: true, authenticated: false, persisted: false, ranking: { components: 2, power: expect.any(Number) } });
-  await page.getByRole('link', { name: 'Compare solution rankings', exact: true }).click();
+  await expect(page).toHaveURL(/\/problems\/precision-voltage-divider$/);
+  const result = page.getByRole('region', { name: 'Submission result', exact: true });
+  await expect(result.getByText('Accepted', { exact: true })).toBeVisible();
+  await result.getByText(/of \d+ checks passed$/).click();
+  const diagnostics = result.locator('.grade-diagnostics');
+  await expect(diagnostics).toBeVisible();
+  await expect(diagnostics).toContainText('Required topology');
+  await result.getByText(/of \d+ checks passed$/).click();
+  await expect(result.getByRole('link', { name: 'Sign in to rank (new tab)' })).toHaveAttribute('href', /return_to=%2Fproblems%2Fprecision-voltage-divider/);
+  const comparison = result.getByRole('region', { name: 'Ranking comparison', exact: true });
+  await expect(comparison.getByLabel('Compare by')).toHaveValue('power');
+  await expect(comparison.getByText('This submission', { exact: true })).toBeVisible();
+  await comparison.getByLabel('Compare by').selectOption('components');
+  await expect(comparison.getByText('2 parts', { exact: true }).first()).toBeVisible();
+  await result.getByRole('button', { name: 'Hide results' }).click();
+  await expect(comparison).toBeHidden();
+  await result.getByRole('button', { name: 'Show results' }).click();
+  await expect(comparison).toBeVisible();
+  await comparison.getByRole('link', { name: 'Full rankings', exact: true }).click();
   await expect(page).toHaveURL(/\/leaderboard\?problem=precision-voltage-divider$/);
   await expect(page.getByLabel('Compare by')).toHaveValue('power');
-  await expect(page.getByText('No ranked solutions yet', { exact: true })).toBeVisible();
   await page.getByLabel('Compare by').selectOption('components');
-  await expect(page.getByText('No ranked solutions yet', { exact: true })).toBeVisible();
   await expect(page.getByText(/The fixed topology gives each accepted design the same count/)).toBeVisible();
 });
 

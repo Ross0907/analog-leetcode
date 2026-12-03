@@ -484,6 +484,22 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .grade-card { position: relative; min-height: 105px; padding: 16px; display: grid; grid-template-columns: 38px minmax(190px, .8fr) minmax(220px, 1fr) 65px; gap: 14px; align-items: center; border-top: 1px solid var(--line); background: var(--surface-soft); }
 .grade-card.passed { border-top-color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--surface)); }.grade-card.failed { border-top-color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--surface)); }
+.submission-results { background: var(--surface); border-bottom: 1px solid var(--line); }
+.submission-results-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; background: var(--surface-soft); }
+.submission-results-header h2 { margin: 0; font-size: 13px; font-weight: 700; }
+.submission-results-header p { margin: 0; color: var(--muted); font-size: 12px; font-weight: 650; }
+.submission-results-header p[data-verdict="accepted"] { color: light-dark(#11634f, #75dbc4); }
+.submission-results-header p[data-verdict="failed"] { color: light-dark(#a53140, #ff9da7); }
+.submission-results-header button { margin-inline-start: auto; }
+.submission-results-header button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.submission-results-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; gap: 10px; padding: 10px; max-block-size: 55dvh; overflow: auto; }
+.submission-results-body[hidden], .submission-results-body:empty { display: none; }
+.submission-results-body .grade-card { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 7px; grid-template-columns: 34px minmax(0, 1fr) auto; }
+.submission-results-body .grade-checks { grid-column: 1 / -1; min-width: 0; }
+.submission-results-body .grade-checks summary { cursor: pointer; color: var(--ink); font-size: 12px; font-weight: 650; }
+.submission-results-body .grade-diagnostics { margin-block-start: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
+.submission-results-body .grade-score { grid-column: 3; grid-row: 1; }
+.submission-results-body .grade-summary strong, .submission-results-body .grade-summary small { font-size: 12px; }
 .grade-card.submission-issue { grid-template-columns: 36px minmax(0, 1fr); background: var(--amber-soft); }
 .submission-issue .grade-mark, .submission-issue .grade-summary > span { color: var(--ink); }
 .grade-mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; }.passed .grade-mark { color: var(--green); background: rgba(56,185,158,.14); }.failed .grade-mark { color: var(--red); background: rgba(213,79,93,.14); }
