@@ -54,6 +54,8 @@ export const AUTH_MESSAGES: Record<string, string> = {
   password: "Use a password between 12 and 128 characters and make sure both entries match.",
   weak_password: "Choose a stronger password. This password does not meet the account security requirements.",
   callback: "This email link is expired or could not be verified. Open it in the browser where you requested it, or request a new link.",
+  google_signin: "Google sign-in could not start. Try again or sign in with email.",
+  google_callback: "Google sign-in could not be verified. Start again and finish in this browser.",
   session: "Sign in or open a fresh password reset email before changing your password.",
   reauthentication: "Please sign in again before changing your password.",
   confirm_email: "Check your inbox to confirm your email. Open the confirmation link in this browser, then continue signing in.",

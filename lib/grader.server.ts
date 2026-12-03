@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { gradingBlueprint } from "./grading-blueprints";
+import { solutionRankingGraderVersion, solutionRankingMetrics, type RankingValues } from "./solution-ranking";
 import {
   CircuitDocumentError,
   circuitDocumentSchema,
@@ -43,14 +44,21 @@ export const gradeResultSchema = z.object({
     passed: z.boolean(),
   }).strict()).max(32),
   graderVersion: z.string().min(1).max(120),
+  ranking: z.strictObject({
+    components: z.number().int().positive().optional(),
+    margin: z.number().nonnegative().optional(),
+    power: z.number().nonnegative().optional(),
+    impedance: z.number().nonnegative().optional(),
+  }).optional(),
 }).strict();
 
 export type GradeResult = z.infer<typeof gradeResultSchema>;
 
-type TrustedSolution =
+type TrustedSolution = { componentCount: number } & (
   | { kind: "voltage-divider"; r1: number; r2: number }
   | { kind: "rc-low-pass"; r1: number; c1: number }
-  | { kind: "inverting-amplifier"; rin: number; rf: number };
+  | { kind: "inverting-amplifier"; rin: number; rf: number }
+);
 
 type Verification =
   | { ok: true; solution: TrustedSolution }
@@ -64,9 +72,10 @@ const percent = (value: number) => `${value.toFixed(2)}%`;
  * the request schema and therefore cannot influence acceptance.
  */
 export function gradeSolution(input: GradeRequest): GradeResult {
+  const graderVersion = solutionRankingGraderVersion(input.problemSlug)!;
   const verification = verifyFixedTopology(input);
   if (!verification.ok) {
-    return topologyFailure(input.problemSlug, verification.reason);
+    return topologyFailure(graderVersion, verification.reason);
   }
 
   const solution = verification.solution;
@@ -82,6 +91,7 @@ export function gradeSolution(input: GradeRequest): GradeResult {
         ratioError: Math.abs(actualR2 / (actualR1 + actualR2) - 0.5) / 0.5 * 100,
         current,
         power: Math.max(current * current * actualR1, current * current * actualR2),
+        totalPower: current * supply,
       };
     })));
     const ratioError = Math.max(...corners.map((corner) => corner.ratioError));
@@ -90,7 +100,8 @@ export function gradeSolution(input: GradeRequest): GradeResult {
     const worstPower = Math.max(...corners.map((corner) => corner.power));
     const rangeOk = r1 >= 1e3 && r1 <= 1e6 && r2 >= 1e3 && r2 <= 1e6;
     const e24Ok = isE24Value(r1) && isE24Value(r2);
-    const ratioOk = ratioError <= 0.5;
+    const ratioLimit = 0.5;
+    const ratioOk = ratioError <= ratioLimit;
     const currentOk = worstCurrent <= 1e-3;
     const powerOk = worstPower <= 0.25;
     const passed = rangeOk && e24Ok && ratioOk && currentOk && powerOk;
@@ -106,7 +117,12 @@ export function gradeSolution(input: GradeRequest): GradeResult {
         { label: "Worst resistor power", value: `${(worstPower * 1e3).toFixed(3)} mW`, passed: powerOk },
         { label: "Component range", value: rangeOk ? "Within range" : "Out of range", passed: rangeOk },
       ],
-      graderVersion: "divider-fixed-topology-v2.0.0",
+      graderVersion,
+      ...(passed && { ranking: measuredRanking(input.problemSlug, {
+        components: solution.componentCount,
+        margin: ratioLimit - ratioError,
+        power: Math.max(...corners.map((corner) => corner.totalPower)) * 1e3,
+      }) }),
     };
   }
 
@@ -115,10 +131,18 @@ export function gradeSolution(input: GradeRequest): GradeResult {
     const cutoff = 1 / (2 * Math.PI * r1 * c1);
     const nominalError = Math.abs(cutoff - 1000) / 1000 * 100;
     const toleranceScales = [0.995, 1.005];
-    const cornerCutoffs = toleranceScales.flatMap((rScale) => toleranceScales.map((cScale) => 1 / (2 * Math.PI * r1 * rScale * c1 * cScale)));
-    const error = Math.max(...cornerCutoffs.map((corner) => Math.abs(corner - 1000) / 1000 * 100));
+    const corners = toleranceScales.flatMap((rScale) => toleranceScales.map((cScale) => {
+      const resistance = r1 * rScale;
+      const capacitance = c1 * cScale;
+      return {
+        cutoff: 1 / (2 * Math.PI * resistance * capacitance),
+        inputImpedance: Math.hypot(resistance, 1 / (2 * Math.PI * 1000 * capacitance)),
+      };
+    }));
+    const error = Math.max(...corners.map(({ cutoff }) => Math.abs(cutoff - 1000) / 1000 * 100));
     const rangeOk = r1 >= 1e3 && r1 <= 100e3 && c1 >= 1e-9 && c1 <= 1e-6;
-    const cutoffOk = error <= 2;
+    const cutoffLimit = 2;
+    const cutoffOk = error <= cutoffLimit;
     const loadingOk = r1 >= 1e3;
     const passed = rangeOk && cutoffOk && loadingOk;
     return {
@@ -131,7 +155,12 @@ export function gradeSolution(input: GradeRequest): GradeResult {
         { label: "Worst tolerance error", value: percent(error), passed: cutoffOk },
         { label: "Component range", value: rangeOk ? "Within range" : "Out of range", passed: rangeOk },
       ],
-      graderVersion: "rc-lowpass-fixed-topology-v2.0.0",
+      graderVersion,
+      ...(passed && { ranking: measuredRanking(input.problemSlug, {
+        components: solution.componentCount,
+        margin: cutoffLimit - error,
+        impedance: Math.min(...corners.map((corner) => corner.inputImpedance)) / 1e3,
+      }) }),
     };
   }
 
@@ -141,9 +170,11 @@ export function gradeSolution(input: GradeRequest): GradeResult {
   const toleranceScales = [0.999, 1.001];
   const cornerGains = toleranceScales.flatMap((rinScale) => toleranceScales.map((rfScale) => -rf * rfScale / (rin * rinScale)));
   const error = Math.max(...cornerGains.map((corner) => Math.abs(corner + 10) / 10 * 100));
-  const inputOk = rin * Math.min(...toleranceScales) >= 8e3 && rin <= 100e3;
+  const minimumInputImpedance = rin * Math.min(...toleranceScales);
+  const inputOk = minimumInputImpedance >= 8e3 && rin <= 100e3;
   const feedbackOk = rf * Math.max(...toleranceScales) <= 1e6;
-  const gainOk = error <= 1;
+  const gainLimit = 1;
+  const gainOk = error <= gainLimit;
   const passed = inputOk && feedbackOk && gainOk;
   return {
     passed,
@@ -155,7 +186,12 @@ export function gradeSolution(input: GradeRequest): GradeResult {
       { label: "Worst tolerance error", value: percent(error), passed: gainOk },
       { label: "Nominal input impedance", value: `${(rin / 1e3).toFixed(2)} kΩ`, passed: inputOk },
     ],
-    graderVersion: "inverting-gain-fixed-topology-v2.0.0",
+    graderVersion,
+    ...(passed && { ranking: measuredRanking(input.problemSlug, {
+      components: solution.componentCount,
+      margin: gainLimit - error,
+      impedance: minimumInputImpedance / 1e3,
+    }) }),
   };
 }
 
@@ -212,6 +248,7 @@ function verifyVoltageDivider(circuit: CircuitIR): Verification {
     ok: true,
     solution: {
       kind: "voltage-divider",
+      componentCount: matched.componentCount,
       r1: r1.parameters.resistanceOhm,
       r2: r2.parameters.resistanceOhm,
     },
@@ -248,6 +285,7 @@ function verifyRcLowPass(circuit: CircuitIR): Verification {
     ok: true,
     solution: {
       kind: "rc-low-pass",
+      componentCount: matched.componentCount,
       r1: resistor.parameters.resistanceOhm,
       c1: capacitor.parameters.capacitanceF,
     },
@@ -287,6 +325,7 @@ function verifyInvertingAmplifier(circuit: CircuitIR): Verification {
     ok: true,
     solution: {
       kind: "inverting-amplifier",
+      componentCount: matched.componentCount,
       rin: rin.parameters.resistanceOhm,
       rf: rf.parameters.resistanceOhm,
     },
@@ -299,7 +338,7 @@ type MatchedComponents<T extends ExpectedComponents> = {
   [K in keyof T]: Extract<CircuitIRComponent, { kind: T[K] }>;
 };
 type ExactMatch<T extends ExpectedComponents> =
-  | { ok: true; components: MatchedComponents<T> }
+  | { ok: true; components: MatchedComponents<T>; componentCount: number }
   | { ok: false; reason: string };
 
 function exactComponents<T extends ExpectedComponents>(circuit: CircuitIR, expected: T): ExactMatch<T> {
@@ -321,7 +360,8 @@ function exactComponents<T extends ExpectedComponents>(circuit: CircuitIR, expec
     }
     matched[reference as keyof T] = component;
   }
-  return { ok: true, components: matched as MatchedComponents<T> };
+  const componentCount = electricalParts.filter((component) => component.kind !== "voltage-source" && component.kind !== "current-source").length;
+  return { ok: true, components: matched as MatchedComponents<T>, componentCount };
 }
 
 type TwoTerminalComponent = Extract<CircuitIRComponent, { kind: "resistor" | "capacitor" | "inductor" }>;
@@ -356,21 +396,23 @@ function outputProbeFailure(): Verification {
   return { ok: false, reason: "Place the vout label and a voltage probe on the actual output junction before the final check. A probe on the supply or ground cannot verify the output." };
 }
 
-function topologyFailure(problemSlug: GradeRequest["problemSlug"], reason: string): GradeResult {
-  const versions: Record<GradeRequest["problemSlug"], string> = {
-    "precision-voltage-divider": "divider-fixed-topology-v2.0.0",
-    "rc-cutoff-1khz": "rc-lowpass-fixed-topology-v2.0.0",
-    "inverting-gain-stage": "inverting-gain-fixed-topology-v2.0.0",
-    "wire-adc-reference": "divider-fixed-topology-v2.0.0",
-    "wire-antialias-filter": "rc-lowpass-fixed-topology-v2.0.0",
-  };
+function topologyFailure(graderVersion: string, reason: string): GradeResult {
   return {
     passed: false,
     score: 0,
     summary: "Fixed-topology design check rejected the schematic.",
     diagnostics: [{ label: "Required topology", value: reason, passed: false }],
-    graderVersion: versions[problemSlug],
+    graderVersion,
   };
+}
+
+function measuredRanking(problemSlug: GradeRequest["problemSlug"], values: RankingValues): RankingValues {
+  const ranking: RankingValues = {};
+  for (const { id, decimals } of solutionRankingMetrics(problemSlug)) {
+    const value = values[id];
+    if (value !== undefined) ranking[id] = Number(value.toFixed(decimals));
+  }
+  return ranking;
 }
 
 function score(checks: boolean[], normalizedError: number) {

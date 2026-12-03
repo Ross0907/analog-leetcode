@@ -12,6 +12,8 @@ const symbols = [
   { label: 'NPN transistor', short: 'NPN', file: 'npn', native: 'NTransistorElm' },
   { label: 'PNP transistor', short: 'PNP', file: 'pnp', native: 'PTransistorElm' },
   { label: 'Operational amplifier', short: 'Op-amp', file: 'opamp-wide', native: 'OpAmpElm' },
+  { label: 'Manual switch', short: 'SPST', file: 'ideal-switch', native: 'SwitchElm', help: 'Click the switch blade to open or close it.' },
+  { label: 'Analog switch', short: 'Analog SW', file: 'externally-controlled-switch', native: 'AnalogSwitchElm', help: 'Wire a voltage to CTRL to change the switch state.' },
   { label: 'Voltage source', short: 'DC', file: 'battery', native: 'DCVoltageElm' },
   { label: 'Power rail', short: 'Rail', file: null, native: 'RailElm' },
   { label: 'Current source', short: 'I', file: 'current-source', native: 'CurrentElm' },
@@ -23,7 +25,7 @@ export function KiCadSymbolPalette({ disabled, onAdd }: { disabled: boolean; onA
     <div className={styles.symbolButtons}>{symbols.map((symbol) => <button
       type="button" key={symbol.native} disabled={disabled}
       aria-label={`Add ${symbol.label.toLowerCase()}`}
-      title={`${symbol.label} · ${symbol.file ? 'Analog Canvas symbol' : 'CircuitJS one-terminal supply'}`}
+      title={'help' in symbol ? `${symbol.label} · ${symbol.help}` : `${symbol.label} · ${symbol.file ? 'Analog Canvas symbol' : 'CircuitJS one-terminal supply'}`}
       onClick={() => onAdd(symbol.native)}
     >
       {/* Same attributed Analog Canvas definitions as the live editor. */}

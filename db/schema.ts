@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
@@ -40,6 +40,21 @@ export const userProblemProgress = sqliteTable("user_problem_progress", {
   index("idx_progress_problem_score").on(table.problemSlug, table.bestScore),
 ]);
 
+export const rankedSolutionBests = sqliteTable("ranked_solution_bests", {
+  problemSlug: text("problem_slug").notNull(),
+  problemVersion: integer("problem_version").notNull(),
+  rankingVersion: integer("ranking_version").notNull(),
+  graderVersion: text("grader_version").notNull(),
+  metricId: text("metric_id").notNull(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  submissionId: text("submission_id").notNull().references(() => submissions.id, { onDelete: "cascade" }),
+  value: real("value").notNull(),
+  sortValue: real("sort_value").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.problemSlug, table.problemVersion, table.rankingVersion, table.graderVersion, table.metricId, table.userId] }),
+  index("idx_ranked_solution_order").on(table.problemSlug, table.problemVersion, table.rankingVersion, table.graderVersion, table.metricId, table.sortValue, table.userId),
+]);
+
 /**
  * A small, shared fixed-window throttle for write APIs. The subject is a
  * one-way digest of the edge-provided client address; raw addresses are never
@@ -52,4 +67,21 @@ export const apiRateLimits = sqliteTable("api_rate_limits", {
   expiresAtMs: integer("expires_at_ms").notNull(),
 }, (table) => [
   index("idx_api_rate_limits_expiry").on(table.expiresAtMs),
+]);
+
+export const contributions = sqliteTable("contributions", {
+  id: text("id").primaryKey(),
+  submissionId: text("submission_id"),
+  kind: text("kind", { enum: ["question", "solution"] }).notNull(),
+  track: text("track", { enum: ["analog", "hdl"] }).notNull(),
+  title: text("title").notNull(),
+  problemSlug: text("problem_slug"),
+  body: text("body").notNull(),
+  source: text("source"),
+  userId: text("user_id"),
+  status: text("status", { enum: ["pending", "accepted", "rejected"] }).notNull().default("pending"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("idx_contributions_submission_id").on(table.submissionId),
+  index("idx_contributions_status_created").on(table.status, table.createdAt),
 ]);

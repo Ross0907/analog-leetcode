@@ -23,7 +23,7 @@ self.onmessage=async({data})=>{
     // Strip the compiler's ANSI color escapes from plain-text diagnostics.
     // eslint-disable-next-line no-control-regex
     const output=bytes=>{if(bytes&&log.length<131072)log+=new TextDecoder().decode(bytes).replace(/\x1b\[[0-9;]*m/g,'');};
-    const files=await runYosys(['-Q','-T','-p',`read_verilog -sv design.sv; hierarchy -check -top ${data.top}; proc; opt_clean; write_json netlist.json`],{'design.sv':data.design},{stdout:output,stderr:output,decodeASCII:true});
+    const files=await runYosys(['-Q','-T','-p',`read_verilog -sv design.sv; hierarchy -check -top ${data.top}; proc; wreduce -keepdc; opt_expr -mux_bool -keepdc; opt_clean; write_json netlist.json`],{'design.sv':data.design},{stdout:output,stderr:output,decodeASCII:true});
     const raw=files?.['netlist.json'];
     if(!raw)throw Error('Yosys did not produce a netlist.');
     const text=typeof raw==='string'?raw:new TextDecoder().decode(raw);

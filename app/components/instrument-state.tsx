@@ -35,6 +35,7 @@ export function useTraceAppearance() {
 
 type PresentationState = { maximizedId: string | null; setMaximized: (id: string | null) => void };
 const PresentationContext = createContext<PresentationState | null>(null);
+export function useInstrumentPresentation() { return use(PresentationContext); }
 
 export function InstrumentPresentationProvider({ children, onMaximizedChange }: { children: ReactNode; onMaximizedChange?: (maximized: boolean) => void }) {
   const [maximizedId, setMaximizedId] = useState<string | null>(null);
@@ -44,7 +45,7 @@ export function InstrumentPresentationProvider({ children, onMaximizedChange }: 
 }
 
 export function useInstrumentPanel(id: string) {
-  const shared = use(PresentationContext);
+  const shared = useInstrumentPresentation();
   const [localMaximized, setLocalMaximized] = useState(false);
   const maximized = shared ? shared.maximizedId === id : localMaximized;
   return {

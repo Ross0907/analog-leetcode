@@ -2,7 +2,7 @@ import { isSameOriginAuthRequest, safeReturnPath, signInPath, validEmail, validN
 import { createRequestSupabase, type RequestSupabase } from "./supabase/request.server";
 
 type ContextFactory = (request: Request) => Promise<RequestSupabase | null>;
-const ACTIONS = new Set(["signin", "signup", "reset-password", "update-password", "signout"]);
+const ACTIONS = new Set(["signin", "signup", "google", "reset-password", "update-password", "signout"]);
 const MAX_FORM_BYTES = 16_384;
 
 function redirectResponse(request: Request, path: string) {
@@ -11,6 +11,10 @@ function redirectResponse(request: Request, path: string) {
     "cache-control": "private, no-store",
     "referrer-policy": "no-referrer",
   } });
+}
+
+function navigationResponse(location: string) {
+  return Response.json({ location }, { headers: { "cache-control": "private, no-store" } });
 }
 
 function noticePath(mode: AuthMode, returnTo: string, kind: "error" | "message", code: string) {
@@ -59,10 +63,13 @@ export async function handleAuthAction(request: Request, action: string, createC
   const errorPath = (code: string) => action === "update-password"
     ? `/auth/update-password?error=${code}`
     : noticePath(mode, returnTo, "error", code);
-  if (!form) return redirectResponse(request, errorPath("invalid"));
+  // Chromium applies form-action to redirects after a form submission. The
+  // Google POST returns a destination for a separate top-level navigation.
+  const respond = action === "google" ? navigationResponse : (path: string) => redirectResponse(request, path);
+  if (!form) return respond(errorPath("invalid"));
   const context = await createContext(request);
-  if (!context) return redirectResponse(request, errorPath("configuration"));
-  const finish = (path: string) => context.finish(redirectResponse(request, path));
+  if (!context) return respond(errorPath("configuration"));
+  const finish = (path: string) => context.finish(respond(path));
   const { auth } = context.client;
 
   try {
@@ -80,11 +87,24 @@ export async function handleAuthAction(request: Request, action: string, createC
       return finish("/profile?message=password_updated");
     }
 
-    const email = (form.get("email") ?? "").trim();
-    if (!validEmail(email)) return finish(errorPath("invalid"));
     const callback = new URL("/auth/callback", request.url);
     callback.searchParams.set("return_to", action === "reset-password" ? "/auth/update-password" : returnTo);
 
+    if (action === "google") {
+      callback.searchParams.set("provider", "google");
+      const { data, error } = await auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: callback.href, skipBrowserRedirect: true },
+      });
+      if (error) return finish(errorPath(errorCode(error, "google_signin")));
+      const authorization = new URL(data.url ?? "", context.projectUrl);
+      if (authorization.origin !== context.projectUrl || authorization.pathname !== "/auth/v1/authorize" ||
+        authorization.searchParams.get("provider") !== "google") return finish(errorPath("google_signin"));
+      return finish(authorization.href);
+    }
+
+    const email = (form.get("email") ?? "").trim();
+    if (!validEmail(email)) return finish(errorPath("invalid"));
     if (action === "reset-password") {
       const { error } = await auth.resetPasswordForEmail(email, { redirectTo: callback.href });
       return finish(error ? errorPath(errorCode(error, "unavailable")) : noticePath(mode, returnTo, "message", "reset_email"));
@@ -109,15 +129,16 @@ export async function handleAuthAction(request: Request, action: string, createC
 export async function handleAuthCallback(request: Request, createContext: ContextFactory = createRequestSupabase): Promise<Response> {
   const url = new URL(request.url);
   const returnTo = safeReturnPath(url.searchParams.get("return_to"));
+  const callbackError = url.searchParams.get("provider") === "google" ? "google_callback" : "callback";
   const code = url.searchParams.get("code");
   if (url.searchParams.has("error") || !code || code.length > 2048) {
-    return redirectResponse(request, noticePath("signin", returnTo, "error", "callback"));
+    return redirectResponse(request, noticePath("signin", returnTo, "error", callbackError));
   }
   const context = await createContext(request);
   if (!context) return redirectResponse(request, noticePath("signin", returnTo, "error", "configuration"));
   try {
     const { error } = await context.client.auth.exchangeCodeForSession(code);
-    return context.finish(redirectResponse(request, error ? noticePath("signin", returnTo, "error", errorCode(error, "callback")) : returnTo));
+    return context.finish(redirectResponse(request, error ? noticePath("signin", returnTo, "error", errorCode(error, callbackError)) : returnTo));
   } catch {
     return context.finish(redirectResponse(request, noticePath("signin", returnTo, "error", "unavailable")));
   }

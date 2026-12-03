@@ -21,6 +21,7 @@ export async function createRequestSupabase(request: Request, configuration?: Su
   });
   return {
     client,
+    projectUrl: config.url,
     requestHeaders() {
       const headers = new Headers(request.headers);
       headers.set("cookie", [...jar].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("; "));

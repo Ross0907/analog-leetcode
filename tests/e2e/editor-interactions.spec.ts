@@ -2,10 +2,15 @@ import { expect, test, type Frame, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { CircuitJsApi } from '../../lib/circuitjs';
 
+function editorStatus(page: Page) {
+  return page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true })
+    .locator('p[role="status"]');
+}
+
 async function nativeEditor(page: Page): Promise<Frame> {
   // AC lessons open their sweep display without acquiring a transient record.
   // Editor readiness must not depend on an unrelated time-domain capture.
-  await expect(page.locator('p[role="status"]')).toContainText(/Editor ready|Captured/, { timeout: 45000 });
+  await expect(editorStatus(page)).toContainText(/Editor ready|Captured/, { timeout: 45000 });
   await expect(page.getByRole('button', { name: 'Capture all probes' })).toBeEnabled({ timeout: 30_000 });
   const frame = await (await page.locator('iframe[title="CircuitJS schematic editor"]').elementHandle())?.contentFrame();
   if (!frame) throw new Error('The native editor frame is missing.');
@@ -84,7 +89,7 @@ test('native probes can be placed on the schematic and saved with an interoperab
   await page.getByLabel('Capture duration in seconds').fill('0.02');
   await page.getByLabel('Capture target samples').selectOption('4096');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('saved in this browser');
+  await expect(editorStatus(page)).toContainText('saved in this browser');
   const downloadEvent = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const download = await downloadEvent;
@@ -103,45 +108,49 @@ test('native probes can be placed on the schematic and saved with an interoperab
 test('grading reads fresh native electrical values and connectivity', async ({ page }) => {
   await page.goto('/problems/precision-voltage-divider'); const frame = await nativeEditor(page);
   await page.getByLabel('Workspace layout', { exact: true }).selectOption('tabs');
-  await page.getByRole('button', { name: 'SPICE & grading', exact: true }).click();
+  await page.getByRole('button', { name: 'SPICE settings', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Oscilloscope & FFT', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('SPICE analysis source', { exact: true })).toHaveValue('schematic');
   await page.getByLabel('Schematic analysis type', { exact: true }).selectOption('operating-point');
   await page.getByRole('button', { name: 'Run simulation', exact: true }).click();
   await expect(page.locator('.op-grid')).toContainText('2.5 V', { timeout: 45_000 });
-  // A later edit must be read again by Check, without requiring a prepared snapshot.
+  await page.getByRole('button', { name: 'Schematic', exact: true }).click();
+  // A later edit must be read again when submitting directly from the schematic.
   const edits = await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().filter((element) => element.getType() === 'ResistorElm').map((element) => element.setEditableValue('12k')));
   expect(edits).toEqual([null, null]);
   const gradeResponse = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/grade' && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Check fixed topology' }).click();
+  const submit = page.getByRole('button', { name: 'Submit circuit', exact: true });
+  await expect(submit).toBeInViewport();
+  await submit.click();
   const response = await gradeResponse;
   const submitted = response.request().postDataJSON().circuitDocument as { components: Array<{ kind: string; parameters: { resistanceOhm?: number } }> };
   expect(submitted.components.filter((component) => component.kind === 'resistor').map((component) => component.parameters.resistanceOhm)).toEqual([12000, 12000]);
   const result = await response.json();
   expect(response.status(), `Grading API returned ${response.status()}: ${JSON.stringify(result)}`).toBe(200);
   expect(result.passed).toBe(true);
-  await expect(page.getByText('Fixed-topology check passed', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.grade-card.passed')).toContainText('Guest result.', { timeout: 20_000 });
+  await expect(page.locator('.grade-card.passed')).toBeInViewport();
 });
 
 test('invalid imports show an actionable error and retain the native circuit', async ({ page }) => {
   await page.goto('/lab'); const frame = await nativeEditor(page);
   const before = await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().length);
   await page.locator('input[type="file"]').setInputFiles({ name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('not a native circuit') });
-  await expect(page.getByRole('alert')).toContainText('Choose a CircuitJS circuit');
+  await expect(page.getByRole('alert').filter({ hasText: 'Choose a CircuitJS circuit' })).toBeVisible();
   expect(await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().length)).toBe(before);
   await showProbeSettings(page);
   const probeNames = page.getByRole('textbox', { name: /^Probe \d+ name$/ });
   await expect(probeNames).toHaveCount(2);
   const probesBefore = await probeNames.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
   await page.locator('input[type="file"]').setInputFiles({ name: 'broken.xml', mimeType: 'application/xml', buffer: Buffer.from('<cir><broken') });
-  await expect(page.getByRole('alert')).toContainText('well-formed CircuitJS XML');
+  await expect(page.getByRole('alert').filter({ hasText: 'well-formed CircuitJS XML' })).toBeVisible();
   expect(await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().length)).toBe(before);
   expect(await probeNames.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))).toEqual(probesBefore);
 });
 
 test('the supplied Sallen-Key SPICE model produces real Bode instruments', async ({ page }) => {
   await page.goto('/problems/sallen-key-q'); await nativeEditor(page);
-  await page.getByRole('button', { name: 'SPICE & grading', exact: true }).click();
+  await page.getByRole('button', { name: 'SPICE settings', exact: true }).click();
   await page.getByLabel('SPICE analysis source', { exact: true }).selectOption('deck');
   await expect(page.getByText('This is a separate SPICE example or custom deck. Schematic edits are not reflected in this analysis.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Run simulation', exact: true }).click();

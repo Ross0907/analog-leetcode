@@ -5,7 +5,7 @@ import type { SimulationPayload } from '../../lib/simulator-contract';
 import { BrowserOscilloscope, type OscilloscopeDomain } from './browser-oscilloscope';
 import { SpectrumAnalyzer } from './spectrum-analyzer';
 import { LogicAnalyzer } from './logic-analyzer';
-import { TraceAppearanceProvider, TraceSelectionProvider, InstrumentPresentationProvider, useInstrumentPanel, type CaptureRequest } from './instrument-state';
+import { TraceAppearanceProvider, TraceSelectionProvider, InstrumentPresentationProvider, useInstrumentPresentation, type CaptureRequest } from './instrument-state';
 import { DcReadout } from './dc-readout';
 import instrumentStyles from './instrument-workspace.module.css';
 
@@ -35,7 +35,7 @@ export const ScopeResult = memo(function ScopeResult({ payload, preferredInstrum
 function ResultViews({ payload, preferredInstrument, recordDuration, onRequestCapture, view: controlledView, onViewChange, fftLength, onFftLengthChange, fftQuality, onFftQualityChange, fftBusy }: ScopeResultProps) {
   const [localView, setLocalView] = useState<InstrumentView>(preferredInstrument ?? 'scope');
   const view = controlledView ?? localView;
-  const panels = useInstrumentPanel('measurement-views');
+  const presentation = useInstrumentPresentation();
   if (payload.analysis === "dc") return <DcReadout values={payload.operatingPoint}/>;
   if (payload.analysis === "ac") {
     const magnitude = payload.traces.filter((trace) => trace.quantity === "magnitude");
@@ -77,10 +77,30 @@ function ResultViews({ payload, preferredInstrument, recordDuration, onRequestCa
   const domain: OscilloscopeDomain = payload.analysis === "dc-sweep" ? "sweep" : "time";
   const title = payload.analysis === "dc-sweep" ? "Curve tracer" : "Oscilloscope";
   const groups = [...new Set(payload.traces.map((trace) => trace.unit))].map((unit) => ({ unit, traces: payload.traces.filter((trace) => trace.unit === unit) }));
+
+  function changeView(next: InstrumentView) {
+    if (next === view) return;
+    const current = presentation?.maximizedId;
+    if (presentation && current) {
+      const isScope = current.startsWith('transient:');
+      const isSpectrum = current.startsWith('spectrum:');
+      const firstScope = groups[0] ? `transient:${groups[0].unit}` : null;
+      const target = {
+        scope: isScope ? current : firstScope,
+        spectrum: isSpectrum ? current : 'spectrum:dB',
+        logic: 'logic',
+        dc: 'dc',
+        all: isScope || isSpectrum ? current : firstScope,
+      }[next];
+      if (target !== current) presentation.setMaximized(target);
+    }
+    setLocalView(next);
+    onViewChange?.(next);
+  }
   return (
     <div className="scope-host">
       {payload.analysis === "transient" && <div className={instrumentStyles.views} role="group" aria-label="Measurement view">
-        {(['scope', 'spectrum', 'logic', 'dc', 'all'] as const).map((value) => <button type="button" key={value} aria-pressed={view === value} onClick={() => { panels.restore(); setLocalView(value); onViewChange?.(value); }}>{value === 'all' ? 'Scope + FFT' : value === 'scope' ? 'Oscilloscope' : value === 'spectrum' ? 'Spectrum' : value === 'logic' ? 'Logic analyzer' : 'DC readings'}</button>)}
+        {(['scope', 'spectrum', 'logic', 'dc', 'all'] as const).map((value) => <button type="button" key={value} aria-pressed={view === value} onClick={() => changeView(value)}>{value === 'all' ? 'Scope + FFT' : value === 'scope' ? 'Oscilloscope' : value === 'spectrum' ? 'Spectrum' : value === 'logic' ? 'Logic analyzer' : 'DC readings'}</button>)}
       </div>}
       {(payload.analysis !== "transient" || view === 'all' || view === 'scope') && groups.map((group) => <BrowserOscilloscope
         key={`${payload.analysis}:${group.unit}:${group.traces.map((trace) => trace.id).join("|")}`}

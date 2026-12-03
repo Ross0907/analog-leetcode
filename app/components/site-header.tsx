@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { BookOpen, Braces, ChevronDown, FlaskConical, Gauge, Menu, Settings } from "lucide-react";
+import { BookOpen, Braces, ChevronDown, CircuitBoard, FlaskConical, Gauge, Menu, Settings } from "lucide-react";
 import { BrandMark } from "./brand-mark";
 import { ThemeToggle } from "./theme-toggle";
 import { getUser } from "../auth";
 
-export async function SiteHeader({ active, compact = false }: { active?: "problems" | "learn" | "lab" | "hdl"; compact?: boolean }) {
+export async function SiteHeader({ active, compact = false }: { active?: "problems" | "learn" | "lab" | "hdl" | "hdl-lab"; compact?: boolean }) {
   const user = await getUser();
   return (
     <header className={`site-header${compact ? ' site-header-compact' : ''}`}>
@@ -17,6 +17,7 @@ export async function SiteHeader({ active, compact = false }: { active?: "proble
           <Link className={active === "learn" ? "nav-link active" : "nav-link"} href="/learn">Learn</Link>
           <Link className={active === "lab" ? "nav-link active" : "nav-link"} href="/lab">Circuit Lab</Link>
           <Link className={active === "hdl" ? "nav-link active" : "nav-link"} href="/hdl">HDL Practice</Link>
+          <Link className={active === "hdl-lab" ? "nav-link active" : "nav-link"} href="/hdl/lab" aria-current={active === "hdl-lab" ? "page" : undefined}>HDL Lab</Link>
         </nav>
         <div className="header-actions">
           <Link className="text-button" href="/settings" aria-label="Settings"><Settings size={18}/></Link>
@@ -30,6 +31,7 @@ export async function SiteHeader({ active, compact = false }: { active?: "proble
               <Link href="/learn"><BookOpen size={17} /> Learn</Link>
               <Link href="/lab"><FlaskConical size={17} /> Circuit Lab</Link>
               <Link href="/hdl"><Braces size={17} /> HDL Practice</Link>
+              <Link href="/hdl/lab"><CircuitBoard size={17} /> HDL Lab</Link>
               <Link href={user ? "/profile" : "/login"}>{user ? "Your profile" : "Sign in"} <ChevronDown size={15} /></Link>
             </nav>
           </details>

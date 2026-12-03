@@ -95,17 +95,21 @@ test('inline trace color picker supports keyboard, swatches and hex entry in bot
   await expect(menu.getByRole('textbox', { name: 'Line color', exact: true })).toHaveValue('#19a7ce');
 });
 
-test('lesson15 FFT starts with a visible physical 1kHz peak and retains the full Nyquist data', async ({ page }) => {
+test('lesson15 FFT opens at full Nyquist and can focus its measured 1 kHz peak', async ({ page }) => {
   const root = await workbench(page, '/problems/rc-high-pass');
   await root.getByRole('button', { name: 'Spectrum', exact: true }).click();
   const spectrum = root.getByRole('region', { name: 'Spectrum analyzer', exact: true }), plot = spectrum.getByRole('region', { name: 'FFT spectrum', exact: true });
   await expect(spectrum).toHaveAttribute('data-fft-used', '8192');
+  const range = spectrum.getByLabel('Spectrum frequency range', { exact: true });
+  await expect(range).toHaveValue('full');
+  expect(Number(await plot.getAttribute('data-x-max'))).toBeGreaterThan(800000);
+  await range.selectOption('peak');
   expect((Number(await plot.getAttribute('data-x-min')) + Number(await plot.getAttribute('data-x-max'))) / 2).toBeCloseTo(1000, -1);
   expect(Number(await plot.getAttribute('data-x-max'))).toBeLessThan(10000);
   await spectrum.getByRole('spinbutton', { name: 'Marker / Hz', exact: true }).fill('1000');
   await expect(spectrum.getByText(/^Marker:/)).toContainText(/-5\.48\d dB/);
   await plot.screenshot({ path: 'artifacts/qa/lesson15-fft-signal-band.png' });
-  await spectrum.getByLabel('Spectrum frequency range', { exact: true }).selectOption('full');
+  await plot.getByRole('button', { name: 'Full spectrum', exact: true }).click();
   expect(Number(await plot.getAttribute('data-x-max'))).toBeGreaterThan(800000);
   await expect(spectrum.getByText(/^Marker:/)).toContainText(/-5\.48\d dB/);
 });

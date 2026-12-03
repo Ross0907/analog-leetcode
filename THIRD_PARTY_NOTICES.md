@@ -12,7 +12,7 @@ The primary schematic editor and live solver are the self-hosted [CircuitJS1](ht
 |---|---:|---|---|
 | `@xyflow/react` | 12.11.6 | MIT | [xyflow/xyflow](https://github.com/xyflow/xyflow) |
 | `@tisoap/react-flow-smart-edge` | 5.0.0 | MIT | [Tisoap/react-flow-smart-edge](https://github.com/Tisoap/react-flow-smart-edge) |
-| `@spice-ts/core` | 0.3.0 | MIT | [mfiumara/spice-ts](https://github.com/mfiumara/spice-ts) |
+| `@spice-ts/core` | 0.4.0 | MIT | [mfiumara/spice-ts](https://github.com/mfiumara/spice-ts) |
 | `eecircuit-engine` | 1.8.0+anacode.1 | MIT wrapper; ngspice BSD/LGPL and Berkeley BSIM conditions apply to embedded components | [eelab-dev/EEcircuit-engine](https://github.com/eelab-dev/EEcircuit-engine) |
 | `react` / `react-dom` | 19.3.0 | MIT | [facebook/react](https://github.com/facebook/react) |
 | `drizzle-orm` | 0.45.2 | Apache-2.0 | [drizzle-team/drizzle-orm](https://github.com/drizzle-team/drizzle-orm) |
@@ -55,7 +55,7 @@ These assets supply presentation only. The `Amplifier_Operational:LM2904` unit-1
 
 ## Analog Canvas symbol definitions
 
-Common schematic bodies and quick-palette previews use **17 actual symbol definitions** from the [Analog Canvas contributors](https://github.com/cascode-ai/analog-canvas/tree/85e6be67420a2395d5094325123b6debc1eb0286), pinned to `85e6be67420a2395d5094325123b6debc1eb0286`, under **AGPL-3.0-only**. The collection includes resistors, capacitors, large and compact inductors, diode and zener symbols, a single-cell battery, voltage/pulse/current sources, reference ground, NPN/PNP, NMOS/PMOS and narrow/wide-input op-amps. Source waveform indicators inside the generic source outline are application annotations; catalog bodies and their aspect ratios remain unchanged.
+Common schematic bodies and quick-palette previews use **19 actual symbol definitions** from the [Analog Canvas contributors](https://github.com/cascode-ai/analog-canvas/tree/85e6be67420a2395d5094325123b6debc1eb0286), pinned to `85e6be67420a2395d5094325123b6debc1eb0286`, under **AGPL-3.0-only**. The collection includes resistors, capacitors, large and compact inductors, diode and zener symbols, a single-cell battery, voltage/pulse/current sources, reference ground, NPN/PNP, NMOS/PMOS and narrow/wide-input op-amps. Source waveform indicators inside the generic source outline are application annotations; catalog bodies and their aspect ratios remain unchanged.
 
 The [complete original generated catalog source](public/analog-canvas/source/razavi-catalog.generated.ts.txt), [selected definitions and original per-symbol provenance](public/analog-canvas/symbols.json), [license](public/analog-canvas/LICENSE.md), [presentation adapter](public/analog-canvas/renderer.js) and SVG previews are distributed in `public/analog-canvas/`. [Public credits](public/analog-canvas/NOTICE.html), served at `/analog-canvas/NOTICE.html`, link these materials. The adapter retains AGPL-3.0-only licensing; the root MIT license does not relicense this distribution.
 
@@ -81,7 +81,7 @@ The LM741 runtime variant expands two affine `POLY(1)` statements into algebraic
 
 Icarus Verilog 14.0 (devel) is built from official source revision `c7530dbcc186de2f21eacde14fd28061b885924c` with the distributed AnaCode static-link patch, under GPL-2.0-or-later. Complete corresponding source, pinned build inputs, scripts and license notices accompany the engine at [public/hdl/icarus/](public/hdl/icarus/). The runner adapter retains GPL-2.0-or-later. VeriSim is acknowledged as an architectural reference; its prebuilt WASM is not the deployed artifact.
 
-VCDrom 1.6.0 (WaveDrom contributors, MIT) supplies the unmodified VCD parser and waveform renderer. The AnaCode input wrapper is separate; the upstream analytics page is not distributed. Iosevka Drom retains SIL OFL 1.1. CodeMirror 6 (Marijn Haverbeke and contributors, MIT) supplies the HDL editor. [Deployed HDL notices](public/hdl/NOTICE.txt) link complete license texts, source materials and artifact inventory. EDA Playground and HDLBits are workflow references; the six AnaCode coding exercises are original. Yosys and GTKWave are supported through exported OSS CAD Suite projects, not bundled as browser engines.
+VCDrom 1.6.0 (WaveDrom contributors, MIT) supplies the unmodified VCD parser and waveform renderer. The AnaCode input wrapper is separate; the upstream analytics page is not distributed. Iosevka Drom retains SIL OFL 1.1. CodeMirror 6 (Marijn Haverbeke and contributors, MIT) supplies the HDL editor. [Deployed HDL notices](public/hdl/NOTICE.txt) link complete license texts, source materials and artifact inventory. EDA Playground and HDLBits are workflow references; the six AnaCode coding exercises are original. Yosys 0.71 (ISC) powers browser RTL elaboration through [YoWASP 0.71.1284](public/hdl/yosys/provenance.json). Project exports support native Yosys and GTKWave in OSS CAD Suite.
 
 ## AnaCode project code
 

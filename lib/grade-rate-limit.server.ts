@@ -1,4 +1,7 @@
-const RATE_SUBJECT_CONTEXT = "anacode-grade-v2:";
+const RATE_SUBJECT_CONTEXTS = {
+  grade: "anacode-grade-v2:",
+  contribution: "anacode-contribution-v1:",
+} as const;
 const MINIMUM_HMAC_SECRET_BYTES = 32;
 
 export const GRADE_RATE_WINDOW_MS = 60_000;
@@ -82,6 +85,7 @@ export function adaptD1RateLimitDatabase(database: D1Database): RateLimitDatabas
 export async function hmacRateLimitSubject(
   connectingIp: string,
   secretValue: unknown,
+  scope: keyof typeof RATE_SUBJECT_CONTEXTS = "grade",
 ): Promise<string> {
   if (
     connectingIp.length === 0 ||
@@ -107,7 +111,7 @@ export async function hmacRateLimitSubject(
   const signature = new Uint8Array(await crypto.subtle.sign(
     "HMAC",
     key,
-    encoder.encode(`${RATE_SUBJECT_CONTEXT}${connectingIp}`),
+    encoder.encode(`${RATE_SUBJECT_CONTEXTS[scope]}${connectingIp}`),
   ));
   return Array.from(signature, (value) => value.toString(16).padStart(2, "0")).join("");
 }

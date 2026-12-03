@@ -17,12 +17,14 @@ function simulator(stepFraction = 1) {
   return { api: api as unknown as CircuitJsApi, probe, edit: () => revision++, steps: () => steps };
 }
 
-test('65,536 capture keeps all accepted native batch samples and yields progress', async () => {
-  const { api, probe, steps } = simulator();
+test('262,144 capture keeps all accepted native batch samples and yields progress', async () => {
+  const { api, probe, steps } = simulator(1 - 1e-6);
   const progress: number[] = [];
-  const payload = await captureCircuitJs(api, [probe], 0.001, 65536, { onProgress: (state) => progress.push(state.samples) }).result;
+  const payload = await captureCircuitJs(api, [probe], 0.001, 262144, { onProgress: (state) => progress.push(state.samples) }).result;
   assert.equal(payload.x.length, steps());
-  assert.equal(payload.x.length, 65536);
+  assert.equal(payload.x.length, 262144);
+  assert.ok(.001 - payload.x.at(-1)! < .001 / 262144);
+  assert.deepEqual(payload.warnings, []);
   assert.equal(payload.traces[0].values.length, payload.x.length);
   for (let index = 0; index < payload.x.length; index++) assert.equal(payload.traces[0].values[index], Math.sin(payload.x[index] * 1000));
   assert.equal(progress.at(-1), payload.x.length);
@@ -43,7 +45,7 @@ test('adaptive timesteps retain the full duration beyond twice the requested sam
 test('many probes reduce effective depth before stepping instead of silently shortening duration', async () => {
   const {api,probe}=simulator();
   const probes=Array.from({length:32},(_,index)=>({...probe,id:'v'+index}));
-  const payload=await captureCircuitJs(api,probes,.001,131072,{restart:true}).result;
+  const payload=await captureCircuitJs(api,probes,.001,262144,{restart:true}).result;
   assert.equal(payload.traces.length,32);
   assert.equal(payload.x.length,Math.floor(2097152/33));
   assert.ok(payload.x.at(-1)!>=.001-1e-12);

@@ -60,10 +60,12 @@ export function symbolPlacement(symbol, definition, element) {
   if (posts.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return null;
   let matrix;
   if (pins.length === 1) {
-    const tip = { x: element.getEndpointX(1), y: element.getEndpointY(1) };
-    if (Math.hypot(tip.x - posts[0].x, tip.y - posts[0].y) < 1) return null;
+    // Ground faces down even when imported art used a sideways body endpoint.
+    const span = Math.hypot(element.getEndpointX(1) - posts[0].x, element.getEndpointY(1) - posts[0].y);
+    if (!Number.isFinite(span) || span < 1) return null;
+    const tip = { x: posts[0].x, y: posts[0].y + span };
     matrix = align(pins[0], { x: pins[0].x, y: pins[0].y + 1 }, tip,
-      { x: tip.x + tip.x - posts[0].x, y: tip.y + tip.y - posts[0].y }, 5 / symbol.unitsPerMm);
+      { x: tip.x, y: tip.y + 1 }, 5 / symbol.unitsPerMm);
   } else if (pins.length === 2) {
     const sourceLength = Math.hypot(pins[1].x - pins[0].x, pins[1].y - pins[0].y);
     const targetLength = Math.hypot(posts[1].x - posts[0].x, posts[1].y - posts[0].y);

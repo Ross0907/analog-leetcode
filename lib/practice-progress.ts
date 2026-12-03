@@ -9,5 +9,6 @@ export function markPracticeSolved(slug: string) {
   try {
     window.localStorage.setItem(PRACTICE_PROGRESS_KEY, JSON.stringify([...new Set([...readPracticeProgress(), slug])]));
     window.dispatchEvent(new Event("anacode-progress"));
-  } catch { /* Answers can still be checked when browser storage is disabled. */ }
+    return true;
+  } catch { return false; }
 }

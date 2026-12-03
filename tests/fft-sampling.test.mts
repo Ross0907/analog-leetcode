@@ -40,7 +40,7 @@ test('sampling support rejects missing intervals and impossible acquisition budg
   assert.equal(sampling.supportedLength, 0);
   assert.throws(() => computeSpectrum(time, time, { length: 64, window: 'hann', removeDc: true }), /too short/);
   assert.equal(fftCaptureRequest(sampling, 131072, 32), null);
-  assert.equal(fftCaptureRequest({ ...sampling, count: 131072 }, 131072, 1), null);
+  assert.equal(fftCaptureRequest({ ...sampling, count: 262144 }, 262144, 1), null);
   assert.throws(() => inspectFftSampling([0, 0, 1]), /increasing/);
   assert.throws(() => inspectFftSampling([0, NaN, 1]), /finite/);
 });

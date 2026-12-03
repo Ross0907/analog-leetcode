@@ -295,7 +295,8 @@ export function circuitJsAnalysis(api: CircuitJsApi, settings: NativeAnalysisSet
       if (!source) throw new Error('Add a voltage or current source to sweep.');
       analysis = { ...common, type: 'dc-sweep', sourceComponentId: source.id, start: settings.dcStart, stop: settings.dcStop, step: settings.dcStep }; break;
     default: {
-      if (!Number.isInteger(settings.samples) || settings.samples < 2 || settings.samples > SIMULATOR_NETLIST_LIMITS.outputPoints) throw new Error(`Choose 2–${SIMULATOR_NETLIST_LIMITS.outputPoints.toLocaleString()} transient samples.`);
+      const maximumSamples = SIMULATOR_NETLIST_LIMITS.transientOutputPoints;
+      if (!Number.isInteger(settings.samples) || settings.samples < 2 || settings.samples > maximumSamples) throw new Error(`Choose 2–${maximumSamples.toLocaleString()} transient samples.`);
       const settleDuration = settings.settleDuration ?? 0;
       if (!Number.isFinite(settleDuration) || settleDuration < 0 || settleDuration + settings.duration > 10) throw new Error('Capture and settling time together must be at most 10 seconds.');
       // ngspice's first retained point is after TSTART. Reserve N accepted

@@ -67,8 +67,42 @@ export function validateDeploymentBundle(config, environment) {
   if (!config.assets.run_worker_first.includes("/hdl/*")) throw new Error("The generated Worker is missing the HDL assets and security-policy routing.");
 }
 
+/** @param {{ production_branch?: string, deployment_configs?: {production?: {env_vars?: Record<string, {type?: string}>}} }} project */
+export function validatePagesProject(project) {
+  if (project.production_branch !== "main") {
+    throw new Error("Set the Cloudflare Pages project's production branch to main.");
+  }
+  const runtime = project.deployment_configs?.production?.env_vars;
+  const missingSecrets = requiredWorkerSecrets.filter((name) => runtime?.[name]?.type !== "secret_text");
+  if (missingSecrets.length) {
+    throw new Error(`In Cloudflare Pages Production settings, configure these Secrets: ${missingSecrets.join(", ")}.`);
+  }
+}
+
+async function checkPagesProject() {
+  const { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_PAGES_PROJECT } = process.env;
+  if (!CLOUDFLARE_PAGES_PROJECT || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(CLOUDFLARE_PAGES_PROJECT)) {
+    throw new Error("Set the GitHub Actions variable CLOUDFLARE_PAGES_PROJECT to the existing Pages project name.");
+  }
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/${CLOUDFLARE_PAGES_PROJECT}`,
+    { headers: { Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}` }, signal: AbortSignal.timeout(15_000) },
+  );
+  if (!response.ok) {
+    throw new Error(`Cloudflare Pages project lookup failed (HTTP ${response.status}). Check the project name, account, and API token permissions.`);
+  }
+  const payload = await response.json();
+  if (!payload.success || !payload.result) throw new Error("Cloudflare did not return the Pages project's settings.");
+  validatePagesProject(payload.result);
+  console.log("Cloudflare Pages production branch and runtime secret names verified.");
+}
+
 async function main() {
   validateDeploymentSettings(process.env);
+  if (process.argv.includes("--check-pages")) {
+    await checkPagesProject();
+    return;
+  }
   if (process.argv.includes("--check-settings")) {
     console.log("Cloudflare account and D1 deployment settings are present.");
     return;

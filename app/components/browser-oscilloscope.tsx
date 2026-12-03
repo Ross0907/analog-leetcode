@@ -15,6 +15,7 @@ import {
 } from "react";
 import { Activity, Download, Eye, EyeOff, Layers, Maximize2, Minimize2, RotateCcw, SlidersHorizontal, Zap } from "lucide-react";
 import { crossings, interpolateWaveform, measureWaveform } from "../../lib/waveform-analysis";
+import { formatEngineering } from "../../lib/engineering";
 import { probeColor } from "../../lib/probe-colors";
 import { rectangleView, nearestPlotTrace, instrumentTraceColor, fitTimeWindow, stackedTraceOffsets, instrumentWheelGesture, zoomPlotBounds, type PlotPoint, type TimeWindowMode } from "../../lib/instrument-interactions";
 import { useInstrumentTheme, useTraceAppearance, useInstrumentPanel, useTraceSelection } from "./instrument-state";
@@ -39,6 +40,8 @@ export interface OscilloscopeTrace {
   /** Human-readable channel name, for example V(out). */
   name: string;
   values: ArrayLike<number>;
+  /** Alternate frequency grid for drawing. Readouts still use the original samples. */
+  display?: { x: ArrayLike<number>; values: ArrayLike<number> };
   /** Hex color. Invalid values fall back to the channel palette. */
   color?: string;
   lineWidth?: number;
@@ -74,8 +77,11 @@ export interface BrowserOscilloscopeProps {
   title?: string;
   height?: number;
   className?: string;
-  markers?: {x:number;y:number;label:string}[];
+  markers?: { x: number; y: number; label: string; traceId?: string }[];
   initialXRange?: readonly [number, number];
+  viewportRevision?: string;
+  /** Limit the automatic display span while retaining the measured samples. */
+  maxAutoYSpan?: number;
   initialXPerDivision?: OscilloscopeScale;
   initialYPerDivision?: OscilloscopeScale;
   initialTrigger?: Partial<OscilloscopeTrigger>;
@@ -86,6 +92,7 @@ export interface BrowserOscilloscopeProps {
   instrumentId?: string;
   recordDuration?: number;
   onAutoSet?: () => void;
+  onFullSpectrum?: () => void;
   onTriggerChange?: (trigger: OscilloscopeTrigger) => void;
   onCursorsChange?: (cursors: OscilloscopeCursorReadout) => void;
 }
@@ -102,6 +109,7 @@ type PreparedTrace = {
   displayOffset: number;
   coupling: OscilloscopeCoupling;
   points: Point[];
+  displayPoints?: Point[];
   measurements: TraceMeasurements;
 };
 
@@ -133,7 +141,7 @@ export function BrowserOscilloscope(props: BrowserOscilloscopeProps) {
   const instrumentId = props.instrumentId ?? id;
   return <div hidden={panel.hidden} data-trace-layout={layout}>
     {props.traces.length > 1 && <label style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, padding: '4px 6px', fontSize: 11, color: 'var(--muted)' }}>Traces<select aria-label={(props.title ?? 'Oscilloscope') + ' trace layout'} value={layout} onChange={event => { panel.restore(); setLayout(event.target.value as typeof layout); }} style={styles.select}><option value="overlap">Overlap</option><option value="separate">Separate</option></select></label>}
-    {layout === 'separate' && props.traces.length > 1 ? props.traces.map(trace => <OscilloscopePlot key={trace.id} {...props} instrumentId={instrumentId + ':' + trace.id} traces={[trace]} title={(props.title ?? 'Oscilloscope') + ' · ' + trace.name} height={280}/>) : <OscilloscopePlot {...props} instrumentId={instrumentId}/>}
+    {layout === 'separate' && props.traces.length > 1 ? props.traces.map(trace => <OscilloscopePlot key={trace.id + ':' + (props.viewportRevision ?? '')} {...props} instrumentId={instrumentId + ':' + trace.id} traces={[trace]} title={(props.title ?? 'Oscilloscope') + ' · ' + trace.name} height={280}/>) : <OscilloscopePlot key={props.viewportRevision} {...props} instrumentId={instrumentId}/>}
   </div>;
 }
 
@@ -151,6 +159,7 @@ function OscilloscopePlot({
   className,
   initialXRange,
   markers,
+  maxAutoYSpan,
   initialXPerDivision = "auto",
   initialYPerDivision = "auto",
   initialTrigger,
@@ -163,6 +172,7 @@ function OscilloscopePlot({
   instrumentId,
   recordDuration,
   onAutoSet,
+  onFullSpectrum,
 }: BrowserOscilloscopeProps) {
   const controlId = useId();
   const preferences = useWorkspacePreferences();
@@ -234,6 +244,9 @@ function OscilloscopePlot({
     const defaultMin = initialXRange ? transformX(Math.max(xBounds.minimum, initialXRange[0]), effectiveXScale) : xBounds.transformedMin;
     const defaultMax = initialXRange ? transformX(Math.min(xBounds.maximum, initialXRange[1]), effectiveXScale) : xBounds.transformedMax;
     const defaultSpan = defaultMax > defaultMin ? defaultMax - defaultMin : fullTransformedSpan;
+    if (xPerDivision === null && xCenter === null && defaultSpan >= fullTransformedSpan * 1e-9 && defaultMax > defaultMin) {
+      return { minimum: defaultMin, maximum: defaultMax };
+    }
     const requestedSpan = xPerDivision === null ? defaultSpan : xPerDivision * HORIZONTAL_DIVISIONS;
     const span = clamp(requestedSpan, fullTransformedSpan * 1e-9, fullTransformedSpan);
     const center = clamp(xCenter ?? (defaultMin + defaultMax) / 2, xBounds.transformedMin + span / 2, xBounds.transformedMax - span / 2);
@@ -261,19 +274,25 @@ function OscilloscopePlot({
     for (const trace of preparedTraces) {
       if (trace.measurements.minimum !== null) minimum = Math.min(minimum, trace.measurements.minimum + trace.displayOffset);
       if (trace.measurements.maximum !== null) maximum = Math.max(maximum, trace.measurements.maximum + trace.displayOffset);
+      for (const point of trace.displayPoints ?? []) {
+        const value = point.y + trace.displayOffset;
+        minimum = Math.min(minimum, value);
+        maximum = Math.max(maximum, value);
+      }
     }
     if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) return { minimum: -1, maximum: 1 };
-    const rawSpan = Math.max(maximum - minimum, Math.max(Math.abs(minimum), Math.abs(maximum), 1) * 1e-9);
     if (yPerDivision !== null) {
       const center = yCenter ?? (minimum + maximum) / 2;
       const span = yPerDivision * VERTICAL_DIVISIONS;
       return { minimum: center - span / 2, maximum: center + span / 2 };
     }
+    const displayMinimum = maxAutoYSpan === undefined ? minimum : Math.max(minimum, maximum - maxAutoYSpan);
+    const rawSpan = Math.max(maximum - displayMinimum, Math.max(Math.abs(displayMinimum), Math.abs(maximum), 1) * 1e-9);
     // A numerical spectrum floor can span hundreds of dB. Cap display padding
     // so a physical -5 dB peak is not topped by a misleading +25 dB axis label.
     const padding = domain === 'frequency' && yUnit === 'dB' ? Math.min(6, rawSpan * 0.1) : rawSpan * 0.1;
-    return { minimum: minimum - padding, maximum: maximum + padding };
-  }, [preparedTraces, yPerDivision, yCenter, domain, yUnit]);
+    return { minimum: displayMinimum - padding, maximum: maximum + padding };
+  }, [preparedTraces, yPerDivision, yCenter, domain, yUnit, maxAutoYSpan]);
 
   useEffect(() => {
     const canvas = canvasRef.current; if (!canvas) return;
@@ -381,6 +400,7 @@ function OscilloscopePlot({
       height: canvasHeight,
       plot,
       traces: preparedTraces,
+      domain,
       xView,
       yBounds,
       xScale: effectiveXScale,
@@ -402,11 +422,29 @@ function OscilloscopePlot({
       context.beginPath(); context.moveTo(plot.left, y); context.lineTo(plot.left + plot.width, y); context.stroke();
     }
     context.restore();
-    if(markers) {context.save();context.font='11px system-ui,sans-serif';context.fillStyle=theme==='dark'?'#f3cf6a':'#854d0e';context.strokeStyle=context.fillStyle;
-      markers.forEach((marker,index)=>{const transformed=transformX(marker.x,effectiveXScale);if(transformed<xView.minimum||transformed>xView.maximum||marker.y<yBounds.minimum||marker.y>yBounds.maximum)return;
-        const px=plot.left+(transformed-xView.minimum)/(xView.maximum-xView.minimum)*plot.width,py=plot.top+(1-(marker.y-yBounds.minimum)/(yBounds.maximum-yBounds.minimum))*plot.height;
-        context.beginPath();context.arc(px,py,4,0,Math.PI*2);context.stroke();const textWidth=context.measureText(marker.label).width;context.fillText(marker.label,Math.max(plot.left,Math.min(px+6,plot.left+plot.width-textWidth)),plot.top+14+index*14);
-      });context.restore();}
+    if (markers) {
+      context.save();
+      context.font = '11px system-ui,sans-serif';
+      context.fillStyle = theme === 'dark' ? '#f3cf6a' : '#854d0e';
+      context.strokeStyle = context.fillStyle;
+      let row = 0;
+      for (const marker of markers) {
+        const trace = marker.traceId ? preparedTraces.find(candidate => candidate.id === marker.traceId) : undefined;
+        if (marker.traceId && !trace) continue;
+        const y = marker.y + (trace?.displayOffset ?? 0);
+        const frequency = transformX(marker.x, effectiveXScale);
+        if (frequency < xView.minimum || frequency > xView.maximum || y < yBounds.minimum || y > yBounds.maximum) continue;
+        const px = plot.left + (frequency - xView.minimum) / (xView.maximum - xView.minimum) * plot.width;
+        const py = plot.top + (1 - (y - yBounds.minimum) / (yBounds.maximum - yBounds.minimum)) * plot.height;
+        context.beginPath();
+        context.arc(px, py, 4, 0, Math.PI * 2);
+        context.stroke();
+        const textWidth = context.measureText(marker.label).width;
+        context.fillText(marker.label, Math.max(plot.left, Math.min(px + 6, plot.left + plot.width - textWidth)), plot.top + 14 + row * 14);
+        if (++row >= 4) break;
+      }
+      context.restore();
+    }
   }, [
     markers,
     boundedHeight,
@@ -574,14 +612,14 @@ function OscilloscopePlot({
     setExportError(null);
     try { await exportInstrumentPng({ title, theme, plots: [{ element: canvasRef.current }],
       legend: preparedTraces.map(trace => ({ name: trace.name, color: trace.color, detail: trace.displayOffset ? 'Display offset ' + formatQuantity(trace.displayOffset, trace.unit) + '; measurements unshifted' : undefined })),
-      notes: [effectiveXLabel + ' · ' + yLabel + ' · ' + totalSamples.toLocaleString() + (domain === 'time' ? ' measured samples' : ' plotted points')],
+      notes: [effectiveXLabel + ' · ' + yLabel + ' · ' + totalSamples.toLocaleString() + ' ' + pointLabel],
     }); } catch (error) { setExportError(error instanceof Error ? error.message : 'PNG export failed.'); }
   }
   const hasOffsets = activeTraces.some(trace => trace.displayOffset !== 0);
   const menuTrace = activeTraces.find((trace) => trace.id === traceMenu?.id);
   const visibleCount = preparedTraces.length;
   const totalSamples = Math.min(x.length, sampleLimit);
-  const pointLabel = domain === 'time' ? 'samples' : 'plotted points';
+  const pointLabel = domain === 'time' ? 'samples' : 'available points';
   const horizontalCursors = (<div className="anacode-scope__cursor-panel" style={styles.cursorPanel}>
         <div style={styles.cursorHeading}><SlidersHorizontal size={15} aria-hidden="true" /><strong>{domain === "time" ? "Time" : domain === "frequency" ? "Frequency" : "Sweep"} cursors</strong></div>
         <div style={styles.cursorControl}>
@@ -632,6 +670,7 @@ function OscilloscopePlot({
           </div>
         </div>
         <div className="anacode-scope__controls" style={styles.controls}>
+          {onFullSpectrum && <button type="button" onClick={onFullSpectrum} style={styles.iconButton} title="Reset to the full FFT frequency range">Full spectrum</button>}
           <button type="button" onClick={() => { resetView(); onAutoSet?.(); }} style={styles.iconButton}>Auto set</button>
           {activeTraces.length > 1 && <button type="button" onClick={stackTraces} style={styles.iconButton} title="Separate traces with display offsets" aria-label="Stack traces"><Layers size={15}/></button>}
           <button type="button" onClick={panel.toggleMaximized} style={styles.iconButton} title={panel.maximized ? 'Restore instrument' : 'Maximize instrument'} aria-label={panel.maximized ? 'Restore instrument' : 'Maximize instrument'}>{panel.maximized ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</button>
@@ -890,26 +929,35 @@ function prepareTraces({
   sampleLimit: number;
   domain: OscilloscopeDomain;
 }): PreparedTrace[] {
+  // A frequency viewport rebuilt from its center and span can differ from the exact endpoint by an ulp.
+  const tolerance = domain === "frequency" ? Math.max(1, Math.abs(xView.minimum), Math.abs(xView.maximum)) * Number.EPSILON * 4 : 0;
+  const visibleMinimum = xView.minimum - tolerance;
+  const visibleMaximum = xView.maximum + tolerance;
+  const collectPoints = (grid: ArrayLike<number>, values: ArrayLike<number>, limit: number) => {
+    const length = Math.min(grid.length, values.length);
+    const stride = Math.max(1, Math.ceil(length / limit));
+    const points: Point[] = [];
+    for (let index = 0; index < length; index += stride) {
+      const x = Number(grid[index]);
+      const y = Number(values[index]);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || (xScale === "log" && x <= 0)) continue;
+      const transformedX = transformX(x, xScale);
+      if (transformedX < visibleMinimum || transformedX > visibleMaximum) continue;
+      points.push({ x, transformedX, y });
+    }
+    return points;
+  };
+
   return traces.flatMap((trace) => {
     if (!visibility[trace.id]) return [];
-    const length = Math.min(x.length, trace.values.length);
-    const stride = Math.max(1, Math.ceil(length / sampleLimit));
-    const rawPoints: Point[] = [];
-    let sum = 0;
-    for (let index = 0; index < length; index += stride) {
-      const sourceX = Number(x[index]);
-      const sourceY = Number(trace.values[index]);
-      if (!Number.isFinite(sourceX) || !Number.isFinite(sourceY) || (xScale === "log" && sourceX <= 0)) continue;
-      const transformedX = transformX(sourceX, xScale);
-      if (transformedX < xView.minimum || transformedX > xView.maximum) continue;
-      rawPoints.push({ x: sourceX, transformedX, y: sourceY });
-      sum += sourceY;
-    }
+    const rawPoints = collectPoints(x, trace.values, sampleLimit);
     const coupling = couplings[trace.id] ?? trace.initialCoupling ?? "DC";
-    const capturedMean = (domain === "time" ? measureWaveform(rawPoints).mean : rawPoints.length > 0 ? sum / rawPoints.length : 0) ?? 0;
-    const points = coupling === "AC"
-      ? rawPoints.map((point) => ({ ...point, y: point.y - capturedMean }))
-      : rawPoints;
+    const capturedMean = coupling === "DC" ? 0 : (domain === "time" ? measureWaveform(rawPoints).mean
+      : rawPoints.reduce((sum, point) => sum + point.y, 0) / Math.max(1, rawPoints.length)) ?? 0;
+    const applyCoupling = (samples: Point[]) => coupling === "DC" ? samples : samples.map((point) => ({ ...point, y: point.y - capturedMean }));
+    const points = applyCoupling(rawPoints);
+    const detail = domain === "frequency" && trace.display ? collectPoints(trace.display.x, trace.display.values, Infinity) : undefined;
+    const displayPoints = detail?.length ? applyCoupling(detail) : undefined;
     const measurements = measureTrace(points, domain);
     return [{
       id: trace.id,
@@ -921,6 +969,7 @@ function prepareTraces({
       displayOffset: Number.isFinite(trace.displayOffset) ? trace.displayOffset! : 0,
       coupling,
       points,
+      displayPoints,
       measurements,
     }];
   });
@@ -990,6 +1039,7 @@ function drawOscilloscope({
   height,
   plot,
   traces,
+  domain,
   xView,
   yBounds,
   xScale,
@@ -1008,6 +1058,7 @@ function drawOscilloscope({
   height: number;
   plot: PlotRect;
   traces: readonly PreparedTrace[];
+  domain: OscilloscopeDomain;
   xView: { minimum: number; maximum: number };
   yBounds: { minimum: number; maximum: number };
   xScale: "linear" | "log";
@@ -1035,7 +1086,7 @@ function drawOscilloscope({
   context.beginPath();
   context.rect(plot.left, plot.top, plot.width, plot.height);
   context.clip();
-  for (const trace of traces) drawTrace(context, trace, plot, xView, yBounds);
+  for (const trace of traces) drawTrace(context, trace, plot, xView, yBounds, domain);
   if (showTrigger) drawTrigger(context, plot, yBounds, triggerLevel, triggerColor, triggerEdge);
   drawCursor(context, plot, cursorA, "A", theme === "dark" ? "#e4e4e7" : "#475569", theme);
   drawCursor(context, plot, cursorB, "B", theme === "dark" ? "#22c7df" : "#0369a1", theme);
@@ -1106,12 +1157,14 @@ function drawAxes(
     context.fillText(formatQuantity(value, yUnit), plot.left - 9, y);
   }
   context.textBaseline = "top";
-  for (let division = 0; division <= HORIZONTAL_DIVISIONS; division += 2) {
-    const ratio = division / HORIZONTAL_DIVISIONS;
-    const transformed = xView.minimum + ratio * (xView.maximum - xView.minimum);
-    const value = inverseTransformX(transformed, xScale);
-    context.textAlign = division === 0 ? "left" : division === HORIZONTAL_DIVISIONS ? "right" : "center";
-    context.fillText(formatQuantity(value, xUnit), plot.left + ratio * plot.width, plot.top + plot.height + 10);
+  const tickCount = plot.width >= 320 ? 5 : 2;
+  const ticks = Array.from({ length: tickCount + 1 }, (_, index) => inverseTransformX(
+    xView.minimum + index / tickCount * (xView.maximum - xView.minimum), xScale,
+  ));
+  for (const [index, value] of ticks.entries()) {
+    const spacing = Math.min(value - (ticks[index - 1] ?? -Infinity), (ticks[index + 1] ?? Infinity) - value);
+    context.textAlign = index === 0 ? "left" : index === tickCount ? "right" : "center";
+    context.fillText(formatQuantity(value, xUnit, spacing), plot.left + index / tickCount * plot.width, plot.top + plot.height + 10);
   }
   context.restore();
 }
@@ -1136,9 +1189,13 @@ function drawTrace(
   plot: PlotRect,
   xView: { minimum: number; maximum: number },
   yBounds: { minimum: number; maximum: number },
+  domain: OscilloscopeDomain,
 ) {
-  if (trace.points.length === 0) return;
-  const points = decimateMinMax(trace.points, Math.max(160, Math.floor(plot.width * 2)));
+  const samples = trace.displayPoints ?? trace.points;
+  if (samples.length === 0) return;
+  const points = domain === "frequency"
+    ? decimateSpectrum(samples, xView, plot.width)
+    : decimateMinMax(samples, Math.max(160, Math.floor(plot.width * 2)));
   context.save();
   context.strokeStyle = trace.color;
   context.lineWidth = trace.lineWidth + (trace.highlighted ? 1.5 : 0);
@@ -1237,6 +1294,33 @@ function decimateMinMax(points: readonly Point[], target: number): Point[] {
   return result;
 }
 
+function decimateSpectrum(points: readonly Point[], xView: { minimum: number; maximum: number }, width: number): readonly Point[] {
+  if (points.length < 4) return points;
+  const scale = width / (xView.maximum - xView.minimum);
+  const column = (point: Point) => clamp(Math.floor((point.transformedX - xView.minimum) * scale), 0, width - 1);
+  const result = [points[0]!];
+  let start = 0;
+  while (start < points.length) {
+    const pixel = column(points[start]!);
+    let minimum = start;
+    let maximum = start;
+    let end = start + 1;
+    while (end < points.length && column(points[end]!) === pixel) {
+      if (points[end]!.y < points[minimum]!.y) minimum = end;
+      if (points[end]!.y > points[maximum]!.y) maximum = end;
+      end += 1;
+    }
+    const first = Math.min(minimum, maximum);
+    const last = Math.max(minimum, maximum);
+    if (first > 0) result.push(points[first]!);
+    if (last !== first) result.push(points[last]!);
+    start = end;
+  }
+  const endpoint = points[points.length - 1]!;
+  if (result[result.length - 1] !== endpoint) result.push(endpoint);
+  return result;
+}
+
 function makePlotRect(width: number, height: number): PlotRect {
   const left = width < 520 ? 58 : 72;
   const right = width < 520 ? 12 : 22;
@@ -1282,7 +1366,8 @@ function safeColor(value: string | undefined, fallback: string) {
   return value && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 }
 
-function formatQuantity(value: number, unit: string) {
+function formatQuantity(value: number, unit: string, tickSpacing?: number) {
+  if (unit === "dB") return formatEngineering(value, unit);
   if (!Number.isFinite(value)) return "—";
   if (value === 0) return `0 ${unit}`.trim();
   const absolute = Math.abs(value);
@@ -1299,7 +1384,9 @@ function formatQuantity(value: number, unit: string) {
   ];
   const selected = prefixes.find((prefix) => absolute >= prefix.threshold) ?? { scale: 1e-15, symbol: "f" };
   const scaled = value / selected.scale;
-  const decimals = Math.abs(scaled) >= 100 ? 0 : Math.abs(scaled) >= 10 ? 1 : 2;
+  const defaultDecimals = Math.abs(scaled) >= 100 ? 0 : Math.abs(scaled) >= 10 ? 1 : 2;
+  const tickDecimals = tickSpacing && tickSpacing > 0 ? clamp(Math.ceil(Math.log10(selected.scale / tickSpacing)), 0, 9) : 0;
+  const decimals = Math.max(defaultDecimals, tickDecimals);
   return `${Number(scaled.toFixed(decimals))} ${selected.symbol}${unit}`.trim();
 }
 

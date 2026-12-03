@@ -5,7 +5,7 @@ import type { NativeSourceOverride } from './circuitjs-analysis';
 
 const native = (body: string, step = 1e-7) => `$ 1 ${step} 10.2 50 5 50\n${body}\n`;
 const defaults = { difficulty: 'Expert', acceptance: null, attempts: 0, available: true, judge: null, starterMode: 'connected' } as const;
-const ladder = `R 128 256 64 256 0 0 40 5 0 0 .5
+const ladder = (outputLabel = '207 128 128 64 128 0 dac') => `R 128 256 64 256 0 0 40 5 0 0 .5
 R 288 256 224 256 0 0 40 5 0 0 .5
 R 448 256 384 256 0 0 40 5 0 0 .5
 r 128 128 288 128 0 10000
@@ -15,7 +15,7 @@ r 288 128 288 256 0 20000
 r 448 128 448 256 0 20000
 r 448 128 608 128 0 20000
 g 608 128 608 160 0
-207 128 128 64 128 0 dac
+${outputLabel}
 207 128 256 128 320 0 b2
 207 288 256 288 320 0 b1
 207 448 256 448 320 0 b0`;
@@ -48,7 +48,7 @@ export const expertChallenges: Challenge[] = [
     objective:'The three bit drivers jump from 000 to 111 after 1 µs. Reduce the load capacitor until the DAC output is within 5 mV of 4.375 V at 8.001 µs. Inspect all bit edges and the analog output; explain how the ladder’s 10 kΩ Thevenin resistance sets the time constant.',
     analysis:'Transient',topics:['R–2R DAC','Settling error','PWL stimulus','Thevenin resistance'],prerequisites:['r2r-dac-code','adc-acquisition-settling'],recommendedBlocks:['R2R3'],
     constraints:['R=10 kΩ, 2R=20 kΩ; drivers remain 0–5 V.', 'The supplied 220 pF load is intentionally too slow; choose 10–220 pF.', 'An unloaded ladder has 10 kΩ output resistance; any buffer must be included in the circuit.'],
-    nativeCircuit:native(`${ladder}\nc 128 128 128 16 0 2.2e-10 0\ng 128 16 96 16 0`,1e-9),
+    nativeCircuit:native(`${ladder('207 16 128 16 64 0 dac')}\nw 16 128 128 128 0\nc 16 128 16 256 0 2.2e-10 0\ng 16 256 16 288 0`,1e-9),
     starterNetlist:`VB2 b2 0 PWL(0 0 1u 0 1.001u 5)\nVB1 b1 0 PWL(0 0 1u 0 1.001u 5)\nVB0 b0 0 PWL(0 0 1u 0 1.001u 5)\n${ladderDevices}\nCL dac 0 220p\n.tran 10n 12u\n.end`,probe:'dac',recommendedProbes:['dac','b2','b1','b0'],preferredInstrument:'scope',
     analysisDefaults:{type:'transient',duration:12e-6,samples:32768,sourceOverrides:Object.fromEntries([0,1,2].map(index=>[index,{type:'pwl' as const,points:[{timeS:0,value:0},{timeS:1e-6,value:0},{timeS:1.001e-6,value:5}]}]))},
     designChecks:[{id:'settled',label:'Final-code settling at 8.001 µs',node:'dac',analysis:'transient',kind:'sample',at:8.001e-6,min:4.370,max:4.380,unit:'V'}],
@@ -59,7 +59,7 @@ export const expertChallenges: Challenge[] = [
     objective:'The PWL sources apply three trial codes to a resistor DAC while vin stays at 3.20 V. Wire the native comparator so its high output means “keep this trial”. Verify the high–low–high decision sequence, then save the comparator and ladder as reusable blocks for the next converter.',
     analysis:'Transient',topics:['SAR ADC','Trial timing','Comparator polarity','Mixed signal probing'],prerequisites:['r2r-dac-code','adc-comparator-polarity','sar-trial-residue'],recommendedBlocks:['R2R3','Comparator5V'],
     constraints:['Trials change at 1, 11 and 21 µs of each 30 µs sequence; four sequences are captured by default.', 'The comparator begins with its inputs reversed. Fix the two input labels/wires.', 'Stimulus replays the trial register; this circuit does not implement a clocked SAR controller.'],
-    nativeCircuit:native(`${ladder}\nR 160 432 96 432 0 0 40 3.2 0 0 .5\n207 160 432 160 496 0 vin\na 352 432 480 432 8 5 0 1000000 0 0 100000\n207 352 416 272 416 0 vin\n207 352 448 272 448 0 dac\n207 480 432 560 432 0 decision`,1e-9),
+    nativeCircuit:native(`${ladder()}\nR 160 432 96 432 0 0 40 3.2 0 0 .5\n207 160 432 160 496 0 vin\na 352 432 480 432 8 5 0 1000000 0 0 100000\n207 352 416 272 416 0 vin\n207 352 448 272 448 0 dac\n207 480 432 560 432 0 decision`,1e-9),
     starterNetlist:`VB2 b2 0 PWL(${pwlText(sarStimuli[0],120e-6)})\nVB1 b1 0 PWL(${pwlText(sarStimuli[1],120e-6)})\nVB0 b0 0 PWL(${pwlText(sarStimuli[2],120e-6)})\n${ladderDevices}\nVIN vin 0 3.2\nBDEC decision 0 V=max(0,min(5,100000*(V(dac)-V(vin))))\n.tran 4n 120u\n.end`,probe:'decision',recommendedProbes:['vin','dac','decision','b2','b1','b0'],preferredInstrument:'logic',
     analysisDefaults:{type:'transient',duration:120e-6,samples:32768,sourceOverrides:sarStimuli},
     designChecks:[{id:'msb',label:'Keep 100',node:'decision',analysis:'transient',kind:'sample',at:5e-6,min:4.9,max:5.1,unit:'V'},{id:'middle',label:'Clear 110 middle bit',node:'decision',analysis:'transient',kind:'sample',at:15e-6,min:-.1,max:.1,unit:'V'},{id:'lsb',label:'Keep 101',node:'decision',analysis:'transient',kind:'sample',at:25e-6,min:4.9,max:5.1,unit:'V'},{id:'dac',label:'Final trial level',node:'dac',analysis:'transient',kind:'sample',at:25e-6,min:3.12,max:3.13,unit:'V'}],

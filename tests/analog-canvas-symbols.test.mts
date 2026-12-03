@@ -10,7 +10,7 @@ test('textbook bodies retain exact pinned Analog Canvas source and license', () 
   assert.equal(manifest.revision, '85e6be67420a2395d5094325123b6debc1eb0286');
   assert.equal(hash('public/analog-canvas/source/razavi-catalog.generated.ts.txt'), '8a2aaf499ae19d33e28667951e633d36a3b765cf20974e465bce610c21985f49');
   assert.equal(hash('public/analog-canvas/LICENSE.md'), '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0');
-  assert.equal(Object.keys(manifest.symbols).length, 17);
+  assert.equal(Object.keys(manifest.symbols).length, 19);
 });
 test('MOS uses actual upstream three-terminal arrows without circles or a dangling bulk pin', () => {
   for (const id of ['nmos', 'pmos', 'npn', 'pnp']) {
@@ -80,6 +80,38 @@ test('ground bars always face downward without moving their electrical post', ()
     assert(placement); assert.equal(Math.abs(placement.matrix[1]),0); assert.equal(Math.abs(placement.matrix[2]),0);
     assert(placement.matrix[3]>0); assert.deepEqual(placement.posts,[{x:200,y:160}]);
     assert.equal(placement.matrix[5]+placement.matrix[3]*-10,160);
+  }
+});
+
+test('manual and analog switch blades close between the original catalog contacts', () => {
+  for (const id of ['ideal-switch', 'externally-controlled-switch']) {
+    const source = manifest.symbols[id];
+    const open = analogPrimitives(source);
+    const closed = analogPrimitives(source, true);
+    const changed = closed.filter((primitive, index) => primitive !== open[index]);
+    assert.equal(changed.length, 1);
+    const [blade] = changed;
+    const [first, second] = open.filter((primitive) => primitive.kind === 'circle');
+    assert(Math.abs(Math.hypot(blade.from.x - first.center.x, blade.from.y - first.center.y) - first.radius) < 1e-8);
+    assert(Math.abs(Math.hypot(blade.to.x - second.center.x, blade.to.y - second.center.y) - second.radius) < 1e-8);
+    assert.deepEqual(analogPrimitives(source), open);
+  }
+});
+
+test('analog switch contact and control pins stay on the right native axes when rotated or mirrored', () => {
+  for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) for (const flip of [-1, 1]) {
+    const posts = [[0, 0], [160, 0], [80, 16 * flip]].map(([x, y]) => ({
+      x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle),
+    }));
+    const element = { getType: () => 'AnalogSwitchElm', getPostCount: () => 3, getPostX: (p: number) => posts[p].x, getPostY: (p: number) => posts[p].y };
+    const definition = analogSymbolDefinition(element);
+    assert.deepEqual(definition, ['externally-controlled-switch', 'P', 'N', 'CTRL']);
+    const placement = analogPlacement(manifest.symbols[definition[0]], definition, element);
+    assert(placement);
+    assert.deepEqual(placement.posts, posts);
+    const [a, b, c, d, tx, ty] = placement.matrix;
+    const control = placement.pins[2];
+    assert(Math.hypot(a * control.x + c * control.y + tx - posts[2].x, b * control.x + d * control.y + ty - posts[2].y) < 1e-8);
   }
 });
 

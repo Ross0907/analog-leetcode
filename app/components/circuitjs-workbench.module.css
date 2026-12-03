@@ -8,6 +8,9 @@
 .analysisSettings{display:flex;align-items:end;flex-wrap:wrap;gap:10px;padding:12px;color:var(--work-muted);font-size:12px}.analysisSettings label{display:grid;gap:5px;min-width:0;flex:1 1 100px}.analysisSettings p{line-height:1.5;margin:0}.analysisSettings input,.analysisSettings select{width:100%}.modelFields{width:100%;min-width:0;border:1px solid var(--work-line);border-radius:5px;padding:10px;display:flex;gap:10px;flex-wrap:wrap}.modelFields legend{font-size:11px;padding:0 5px}.modelFields small{width:100%;font-size:10px;line-height:1.5}.analysisSettings .pwlField{flex-basis:100%}.pwlField textarea{font:12px/1.6 ui-monospace,monospace;resize:vertical;width:100%}
 @container(max-width:620px){.workspaceBody[data-layout=split]{grid-template-columns:minmax(0,1fr)}.workspaceBody[data-layout=split]>.measurementPane{border-top:1px solid var(--work-line)}.verticalDivider{display:none}}
 @media(max-width:720px){.toolbar,.tools,.captureBar{padding:6px}.symbolPalette>a{display:none}.layoutControl{margin-left:0}.workbench .symbolButtons button{min-width:36px}}
+.frameWrap[data-schematic-theme=light]{background:#fafbfc}
+:global([data-theme=dark]) .frameWrap:not([data-schematic-theme=light]),.frameWrap[data-schematic-theme=dark]{background:#17191d}
+.frameWrap[data-editor-ready=false] .frame{visibility:hidden}
 .workbench .symbolButtons button{min-width:31px;padding:4px 3px}.symbolButtons img{width:24px;height:24px;min-width:24px;max-width:24px;max-height:24px}.symbolPalette>a{max-width:40px;font-size:8px}.markers{filter:brightness(.72)}:global([data-theme=dark]) .markers{filter:none}.frameWrap[data-schematic-theme=light] .markers{filter:brightness(.72)}.frameWrap[data-schematic-theme=dark] .markers{filter:none}
 .workbench section[aria-label="Circuit design checks"]{padding:10px 12px;border-top:1px solid var(--work-line);font-size:11px;line-height:1.6}.workbench section[aria-label="Circuit design checks"] h3{font-size:12px;margin:0 0 6px}.workbench section[aria-label="Circuit design checks"] p{color:var(--work-muted);margin:0 0 6px}.workbench section[aria-label="Circuit design checks"] ul{padding-left:18px;margin:0}
 :global([data-theme=dark]) .symbolButtons img{filter:brightness(0) invert(.9)}.workbench .capture:hover{background:#efbb62;color:#17100a}
@@ -34,3 +37,53 @@
 .resultHeading h2{font-family:inherit;font-size:12px;font-weight:600;line-height:1.5;margin:0}
 .timeCaptureControls>summary{padding:9px 10px;font-size:11px;cursor:pointer;color:var(--work-muted);border-bottom:1px solid var(--work-line)}.timeCaptureControls>summary[hidden]{display:none}
 .analysisRunner .quickAnalysis{align-items:center;gap:5px 8px}.analysisRunner .sweepSettings{flex:0 1 auto}.analysisRunner .sweepSettings[open]{flex-basis:100%}.resultHeading{padding:5px 8px;gap:3px 8px}
+
+.gradeAction:empty { display: none; }
+.shareError { color: var(--red); }
+.workbench .gradeAction button {
+  color: var(--work-ink);
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 14%, var(--work-bg));
+  font-weight: 700;
+}
+.workbench .gradeAction button:hover { background: color-mix(in srgb, var(--green) 23%, var(--work-bg)); }
+.gradeFeedback :global(.grade-card) {
+  min-height: 0;
+  padding: 10px;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 8px;
+  border-top-width: 0;
+  border-bottom: 1px solid var(--work-line);
+}
+.gradeFeedback :global(.grade-diagnostics) {
+  grid-column: 2 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
+}
+.gradeFeedback :global(.grade-score) { grid-column: 3; grid-row: 1; }
+
+.designCheckFeedback { min-width: 0; }
+.designCheckCard {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--work-line);
+  background: var(--work-soft);
+  color: var(--work-ink);
+}
+.designCheckCard h3 { margin: 0; font-size: 14px; }
+.designCheckCard p { margin: 4px 0 0; font-size: 12px; color: var(--work-muted); }
+.designCheckCard ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.designCheckCard li {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) minmax(110px, 1fr) minmax(140px, 2fr);
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--work-line);
+  font-size: 12px;
+}
+.designCheckCard small { color: var(--work-muted); }
+.testPassed { color: var(--green); }
+.testFailed { color: var(--red); }
+@media (max-width: 520px) {
+  .designCheckCard li { grid-template-columns: minmax(70px, auto) minmax(0, 1fr); }
+  .designCheckCard small { grid-column: 2; }
+}

@@ -1,6 +1,6 @@
 # AnaCode
 
-[Open the application](https://anacode.ross0907.workers.dev) · [Project showcase](https://ross0907.github.io/analog-leetcode/)
+[Project showcase](https://ross0907.github.io/analog-leetcode/)
 
 AnaCode is a browser circuit workbench and electronics practice library. Draw circuits, probe their nodes, compare waveforms, and write Verilog or SystemVerilog in the HDL workspace.
 
@@ -29,7 +29,7 @@ CircuitJS and ngspice use different device models. Current-schematic SPICE suppo
 
 ## Practice and accounts
 
-The analog library contains **38 problems**, including converter foundations, two parts-only wiring exercises, and six new expert designs covering residue amplification, DAC settling, SAR timing, reconstruction filtering, TIA compensation and flash threshold calibration. Prerequisite exercises can supply reusable native circuit blocks for later designs. Expert targets are measured from real ngspice results as local practice feedback; supported fixed-topology exercises use the separate server judge.
+The analog library contains **49 problems**, including converter foundations, parts-only wiring exercises, and expert designs covering residue amplification, DAC settling, SAR timing, reconstruction filtering, TIA compensation and flash threshold calibration. Prerequisite exercises can supply reusable native circuit blocks for later designs. Expert targets are measured from real ngspice results as local practice feedback; supported fixed-topology exercises use the separate server judge.
 
 Problem descriptions support expanded, compact and hidden modes. Search, difficulty/domain/progress filters, adjacent navigation and random selection help navigate the library. Worked-answer completion is stored on the current device. Five supported fixed-topology exercises save verified progress to Cloudflare D1 when signed in.
 
@@ -43,7 +43,7 @@ Drafts stay in the browser. Run uses the editable testbench; Check solution uses
 
 ## Development and checks
 
-Requires Node 24.15.0 or newer in the Node 24 release line and npm 12.0.2. CI uses Node 24 and the pinned npm version. Node 22.22.2 or newer in the Node 22 release line and Node 26+ are also accepted by the package engine constraint.
+Requires Node 24.15.0 or newer in the Node 24 release line and npm 12.2.3. CI uses Node 24 and the npm version pinned in `package.json`. Node 22.22.2 or newer in the Node 22 release line and Node 26+ are also supported.
 
 ```sh
 npm ci
@@ -70,9 +70,9 @@ Browser tests start an isolated local server, initialize its own D1 database wit
 
 ## Hosting
 
-Cloudflare Workers serves the complete application; GitHub Pages publishes the static showcase. Vite emits `dist/server/wrangler.json` and client assets, including same-origin CircuitJS files. See [deployment setup and release checks](docs/deployment.md) for GitHub settings, Worker secrets, database initialization and rollback.
+Deploy the full app on Cloudflare Pages Functions. Pages provides a free `pages.dev` address and supports a custom hostname. GitHub Pages publishes the project showcase. See [deployment setup and release checks](docs/deployment.md) for configuration and database initialization.
 
-D1 uses the `DB` binding. Supply `D1_DATABASE_ID` and `D1_DATABASE_NAME` at build time. Initialize a **new** database using the SQL migrations in `drizzle/`; existing databases retain their schema and data. Configure Worker secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `RATE_LIMIT_HMAC_SECRET` (at least 32 bytes). Supabase redirect URLs and email setup are documented in [docs/supabase.md](docs/supabase.md).
+D1 uses the `DB` binding. Supply `D1_DATABASE_ID` and `D1_DATABASE_NAME` at build time. Initialize a **new** database using the SQL migrations in `drizzle/`; existing databases retain their schema and data. Configure runtime secrets `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `RATE_LIMIT_HMAC_SECRET` (at least 32 bytes). Supabase redirect URLs and email setup are documented in [docs/supabase.md](docs/supabase.md).
 
 Build output, caches, local credentials and test captures are excluded from source control.
 
@@ -91,6 +91,6 @@ Build output, caches, local credentials and test captures are excluded from sour
 
 ## Licensing and credits
 
-The root [MIT license](LICENSE) covers AnaCode-authored material for which the project owns the necessary rights. Third-party software, artwork, simulator artifacts, fonts and device models retain their own terms. CircuitJS1 and its integration patches are GPL-2.0-or-later; complete pinned source and build scripts are distributed under `public/circuitjs/`. The 17 redistributed Analog Canvas definitions and their presentation adapter retain AGPL-3.0-only, with source and license in `public/analog-canvas/`. KiCad fallback artwork retains CC-BY-SA 4.0 with the KiCad library exception. Published SPICE models retain their original notices in `public/spice-models/`, including the National Semiconductor LM741 distribution terms. The root MIT license does not relicense any of these materials.
+The root [MIT license](LICENSE) covers AnaCode-authored material for which the project owns the necessary rights. Third-party software, artwork, simulator artifacts, fonts and device models retain their own terms. CircuitJS1 and its integration patches are GPL-2.0-or-later; complete pinned source and build scripts are distributed under `public/circuitjs/`. The 19 redistributed Analog Canvas definitions and their presentation adapter retain AGPL-3.0-only, with source and license in `public/analog-canvas/`. KiCad fallback artwork retains CC-BY-SA 4.0 with the KiCad library exception. Published SPICE models retain their original notices in `public/spice-models/`, including the National Semiconductor LM741 distribution terms. The root MIT license does not relicense any of these materials.
 
 Thanks to Paul Falstad, Iain Sharp and the CircuitJS community; the Analog Canvas and KiCad contributors; ngspice and its model collection; National Semiconductor and Texas Instruments; EEcircuit Engine; spice-ts; Supabase; fft.js; React; Vinext; Vite; Drizzle; and contributors to the retained legacy schematic importer. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for source links, model adaptations and attribution.

@@ -1,17 +1,13 @@
 import vinext from "vinext";
 import { defineConfig } from "vite";
-import hostingConfig from "./.openai/hosting.json" with { type: "json" };
-import { sites } from "./build/sites-vite-plugin.js";
+import { workerOutput } from "./build/worker-output.js";
 import { isAbsolute, relative, resolve } from "node:path";
 
-const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
+const databaseId =
   process.env.D1_DATABASE_ID ??
   "00000000-0000-4000-8000-000000000000";
 
-const SITE_CREATOR_DATABASE_NAME =
-  process.env.D1_DATABASE_NAME ?? "site-creator-d1";
-
-const { d1, r2 } = hostingConfig;
+const databaseName = process.env.D1_DATABASE_NAME ?? "anacode-local";
 
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
@@ -23,24 +19,12 @@ const localBindingConfig = {
   // a release. Review and advance this date deliberately.
   compatibility_date: "2026-08-29",
   compatibility_flags: ["nodejs_compat"],
-  d1_databases: d1
-    ? [
-        {
-          binding: d1,
-          database_name: SITE_CREATOR_DATABASE_NAME,
-          database_id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
-          migrations_dir: "./drizzle",
-        },
-      ]
-    : [],
-  r2_buckets: r2
-    ? [
-        {
-          binding: r2,
-          bucket_name: "site-creator-r2",
-        },
-      ]
-    : [],
+  d1_databases: [{
+    binding: "DB",
+    database_name: databaseName,
+    database_id: databaseId,
+    migrations_dir: "./drizzle",
+  }],
 };
 
 export default defineConfig(async ({ command, mode }) => {
@@ -91,7 +75,7 @@ export default defineConfig(async ({ command, mode }) => {
     },
     plugins: [
       vinext(),
-      sites(),
+      workerOutput(),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         ...(isE2E ? {

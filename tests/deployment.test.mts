@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deploymentSecrets, requiredWorkerSecrets, validateDeploymentBundle, validateDeploymentSettings } from "../scripts/prepare-deployment.mjs";
+import { deploymentSecrets, requiredWorkerSecrets, validateDeploymentBundle, validateDeploymentSettings, validatePagesProject } from "../scripts/prepare-deployment.mjs";
 
 const environment = {
   CLOUDFLARE_API_TOKEN: "test-token-never-used-for-a-network-call",
@@ -36,6 +36,15 @@ test("omitted deployment secrets preserve existing dashboard configuration", () 
   assert.deepEqual(deploymentSecrets({}), {});
   assert.deepEqual(deploymentSecrets({ SUPABASE_URL: "", RATE_LIMIT_HMAC_SECRET: "" }), {});
   assert.deepEqual(deploymentSecrets({ RATE_LIMIT_HMAC_SECRET: "x".repeat(32), UNRELATED: "never uploaded" }), { RATE_LIMIT_HMAC_SECRET: "x".repeat(32) });
+});
+
+test("Pages checks the production branch and requires encrypted runtime settings", () => {
+  const env_vars = Object.fromEntries(requiredWorkerSecrets.map((name) => [name, { type: "secret_text" }]));
+  const project = { production_branch: "main", deployment_configs: { production: { env_vars } } };
+  assert.doesNotThrow(() => validatePagesProject(project));
+  assert.throws(() => validatePagesProject({ ...project, production_branch: "preview" }), /production branch to main/);
+  env_vars.SUPABASE_PUBLISHABLE_KEY = { type: "plain_text" };
+  assert.throws(() => validatePagesProject(project), /Secrets: SUPABASE_PUBLISHABLE_KEY/);
 });
 
 test("deployment accepts public Supabase keys and rejects elevated keys without disclosing values", () => {

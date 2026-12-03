@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { authMessage, safeReturnPath, isSameOriginAuthRequest, validNewPassword } from "../lib/auth-policy";
 import { readSupabaseConfig } from "../lib/supabase/config.server";
@@ -62,6 +63,8 @@ test("auth writes require a same-origin POST and a bounded form body before touc
   assert.equal(isSameOriginAuthRequest(new Request(`${origin}/auth/actions/signout`)), false);
   const crossSite = new Request(`${origin}/auth/actions/signin`, { method: "POST", headers: { origin: "https://evil.example" }, body: "x" });
   assert.equal((await handleAuthAction(crossSite, "signin", unusedFactory)).status, 403);
+  const crossSiteGoogle = new Request(`${origin}/auth/actions/google`, { method: "POST", headers: { origin: "https://evil.example" }, body: "x" });
+  assert.equal((await handleAuthAction(crossSiteGoogle, "google", unusedFactory)).status, 403);
   const oversized = formRequest("signup", { email: "a".repeat(17_000) });
   const response = await handleAuthAction(oversized, "signup", unusedFactory);
   assert.equal(new URL(response.headers.get("location")!).searchParams.get("error"), "invalid");
@@ -73,6 +76,9 @@ test("missing Supabase configuration fails honestly instead of establishing a fa
   assert.equal(response.status, 303);
   assert.match(response.headers.get("location")!, /error=configuration/);
   assert.equal(response.headers.get("set-cookie"), null);
+  const google = await handleAuthAction(formRequest("google"), "google", async () => null);
+  assert.match((await google.json() as { location: string }).location, /error=configuration/);
+  assert.equal(google.headers.get("set-cookie"), null);
 });
 
 test("real Supabase SDK sign-in persists HttpOnly secure cookies, safely redirects, and verifies server identity", async (t) => {
@@ -116,6 +122,53 @@ test("signup stores a PKCE verifier and waits for confirmation instead of preten
   assert.equal(callback.origin, origin);
   assert.equal(callback.pathname, "/auth/callback");
   assert.equal(callback.searchParams.get("return_to"), "/lab");
+});
+
+test("Google OAuth opens the project authorization endpoint and exchanges the original PKCE verifier for a session", async (t) => {
+  const nextPage = "/lab?engine=native";
+  const begin = await handleAuthAction(formRequest("google", { return_to: nextPage }), "google", createContext);
+  assert.equal(begin.status, 200);
+  assert.equal(begin.headers.get("location"), null);
+  assert.match(begin.headers.get("cache-control")!, /no-store/);
+  const { location } = await begin.json() as { location: string };
+  const authorization = new URL(location);
+  assert.equal(authorization.origin, config.url);
+  assert.equal(authorization.pathname, "/auth/v1/authorize");
+  assert.equal(authorization.searchParams.get("provider"), "google");
+  assert.equal(authorization.searchParams.get("code_challenge_method"), "s256");
+  const verifier = begin.headers.getSetCookie().find(cookie => cookie.startsWith("sb-example-auth-token-code-verifier="));
+  assert.match(verifier!, /HttpOnly.*SameSite=Lax/i);
+  assert.match(verifier!, /Secure/i);
+  const callback = new URL(authorization.searchParams.get("redirect_to")!);
+  assert.equal(callback.origin, origin);
+  assert.equal(callback.pathname, "/auth/callback");
+  assert.equal(callback.searchParams.get("return_to"), nextPage);
+  assert.equal(callback.searchParams.get("provider"), "google");
+  callback.searchParams.set("code", "test-google-code");
+
+  let exchanges = 0;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    assert.equal(url.origin, config.url);
+    assert.equal(url.pathname, "/auth/v1/token");
+    assert.equal(url.searchParams.get("grant_type"), "pkce");
+    const { auth_code, code_verifier } = JSON.parse(String(init?.body));
+    assert.equal(auth_code, "test-google-code");
+    assert.equal(createHash("sha256").update(code_verifier).digest("base64url"), authorization.searchParams.get("code_challenge"));
+    exchanges++;
+    return Response.json(tokenResponse());
+  });
+
+  const missingVerifier = await handleAuthCallback(new Request(callback), createContext);
+  assert.match(missingVerifier.headers.get("location")!, /error=google_callback/);
+  const authorized = await handleAuthCallback(new Request(callback, { headers: { cookie: responseCookies(begin) } }), createContext);
+  assert.equal(exchanges, 1);
+  assert.equal(authorized.status, 303);
+  assert.equal(authorized.headers.get("location"), origin + nextPage);
+  assert.equal(authorized.headers.get("referrer-policy"), "no-referrer");
+  const cookies = authorized.headers.getSetCookie();
+  assert.ok(cookies.some(cookie => cookie.startsWith("sb-example-auth-token=") && cookie.includes("HttpOnly")));
+  assert.ok(cookies.some(cookie => cookie.startsWith("sb-example-auth-token-code-verifier=") && cookie.includes("Max-Age=0")));
 });
 
 test("password recovery uses PKCE and callback exchange returns to the password form with a verified session", async (t) => {
@@ -212,4 +265,9 @@ test("invalid credentials and callback errors never expose provider detail or to
   const callback = await handleAuthCallback(new Request(`${origin}/auth/callback?error_description=private+provider+detail`), createContext);
   assert.match(callback.headers.get("location")!, /error=callback/);
   assert.doesNotMatch(callback.headers.get("location")!, /private/);
+  const denied = await handleAuthCallback(new Request(`${origin}/auth/callback?provider=google&error=access_denied&error_description=private+provider+detail&return_to=%2F%2Fevil.example`), createContext);
+  const location = new URL(denied.headers.get("location")!);
+  assert.equal(location.searchParams.get("error"), "google_callback");
+  assert.equal(location.searchParams.get("return_to"), "/profile");
+  assert.doesNotMatch(location.href, /private|evil/);
 });

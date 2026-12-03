@@ -1,6 +1,59 @@
 import { expect, test } from '@playwright/test';
 import type { CircuitJsApi } from '../../lib/circuitjs';
 
+test('homepage counters retain readable contrast in dark mode', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('anacode-theme', 'dark'));
+  await page.goto('/');
+  const strip = page.locator('.proof-strip');
+  await expect(strip).toHaveCSS('background-color', 'rgb(38, 38, 38)');
+  await expect(strip.locator('strong').first()).toHaveCSS('color', 'rgb(241, 241, 241)');
+  await expect(strip.locator('span').first()).toHaveCSS('color', 'rgb(213, 213, 213)');
+  await expect(page.locator('.trust-row')).toHaveCSS('color', 'rgb(213, 213, 213)');
+});
+
+test('a slow editor load keeps the saved dark canvas background', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.addInitScript(() => localStorage.setItem('anacode-theme', 'dark'));
+  let releaseEditor = () => {};
+  const holdEditor = new Promise<void>(resolve => { releaseEditor = resolve; });
+  await page.route('**/embedded/circuitjs/circuitjs.html?*', async route => {
+    await holdEditor;
+    await route.continue();
+  });
+  try {
+    await page.goto('/lab', { waitUntil: 'commit' });
+    const loading = page.locator('[data-editor-ready="false"]');
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(18, 18, 18)');
+    await expect(loading).toHaveCSS('background-color', 'rgb(23, 25, 29)');
+    await expect(loading.locator('iframe')).toHaveCSS('visibility', 'hidden');
+  } finally {
+    releaseEditor();
+  }
+  await expect(page.locator('iframe[title="CircuitJS schematic editor"]')).toBeVisible();
+  await expect(page.frameLocator('iframe[title="CircuitJS schematic editor"]').locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('dragging the schematic divider previews the boundary and commits one resize', async ({ page }) => {
+  await page.goto('/problems/precision-voltage-divider');
+  await expect(page.getByRole('button', { name: 'Capture all probes', exact: true })).toBeEnabled();
+  const frame = page.locator('iframe[title="CircuitJS schematic editor"]');
+  const divider = page.getByRole('separator', { name: 'Resize schematic and instruments', exact: true });
+  const before = (await frame.boundingBox())!.width;
+  const handle = (await divider.boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 75, handle.y + 60, { steps: 12 });
+  await expect(divider).toHaveAttribute('data-dragging', '');
+  await expect(divider).toHaveAttribute('style', /--divider-offset: 7[45]/);
+  expect((await frame.boundingBox())!.width).toBeCloseTo(before, 1);
+  await page.mouse.up();
+  await expect(divider).not.toHaveAttribute('data-dragging', '');
+  await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(before + 65);
+  const resized = await divider.getAttribute('aria-valuenow');
+  await page.reload();
+  await expect(divider).toHaveAttribute('aria-valuenow', resized!);
+});
+
 test('compact description, schematic width/height and probe drawer remain adjustable', async ({ page }) => {
   await page.goto('/problems/precision-voltage-divider');
   await expect(page.getByRole('button', { name: 'Capture all probes', exact: true })).toBeEnabled();
@@ -32,7 +85,7 @@ test('capture stays beside the schematic and probe artwork stays compact through
   await expect(page.getByRole('button', { name: 'Capture all probes', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Circuit probes', exact: true }).click();
   const editor = page.frameLocator('iframe[title="CircuitJS schematic editor"]');
-  const frame = page.frames().find(frame => frame.url().includes('/circuitjs/circuitjs.html'))!;
+  const frame = (await (await page.locator('iframe[title="CircuitJS schematic editor"]').elementHandle()).contentFrame())!;
   const overlay = page.getByRole('button', { name: /^Move probe 1 / });
   const scale = () => overlay.getAttribute('transform').then(value => Number(value?.match(/scale\(([^)]+)\)/)?.[1]));
   await expect.poll(scale).toBeGreaterThan(0);

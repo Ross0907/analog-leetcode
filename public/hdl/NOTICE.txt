@@ -51,17 +51,18 @@ codemirror-legacy-modes-LICENSE for the bundled packages.
 
 The original AnaCode exercises reference the learning workflows of HDLBits and
 EDA Playground; their problems and proprietary waveform viewers are not copied.
-Yosys and GTKWave are supported through exported OSS CAD Suite projects; they
-are not advertised as in-browser engines in this release.
+Project exports support native Yosys synthesis and GTKWave in OSS CAD Suite.
+
+RTL elaboration — YoWASP Yosys 0.71.1284 (Yosys 0.71, ISC)
+https://codeberg.org/YoWASP/yosys and https://github.com/YosysHQ/yosys
+  /hdl/yosys/LICENSE.txt (Yosys)
+  /hdl/yosys/YOWASP-LICENSE.txt (YoWASP)
+  /hdl/yosys/provenance.json (release, source revisions and asset hashes)
+  /hdl/yosys/README.md
+The browser worker decodes the main WASM locally. The schematic displays the
+Yosys RTL netlist before device mapping.
 
 All deployed runtime files and their SHA-256 hashes:
   /hdl/artifact-manifest.json
 
 Repository: https://github.com/Ross0907/analog-leetcode
-
-RTL elaboration: YoWASP Yosys 0.70.1258, Yosys 0.70, ISC license.
-https://github.com/YoWASP/yosys and https://github.com/YosysHQ/yosys
-Pinned npm distribution, copied by scripts/package-yosys.mjs. Main WASM is
-gzip-compressed for static hosting and decoded locally in the worker.
-See yosys/LICENSE.txt, yosys/README.md and yosys/provenance.json.
-The schematic renders the real Yosys JSON graph, before device mapping.

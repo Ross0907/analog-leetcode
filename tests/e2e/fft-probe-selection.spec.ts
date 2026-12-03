@@ -68,7 +68,7 @@ test('an unsupported FFT depth retains measured spectra and requests a denser ru
   await spectrum.getByRole('combobox', { name: 'FFT samples', exact: true }).selectOption('16384');
   await expect(spectrum).toHaveAttribute('data-fft-used', '1024');
   await expect(spectrum.getByRole('region', { name: 'FFT spectrum', exact: true })).toBeVisible();
-  await expect(spectrum.getByRole('status').filter({ hasText: 'Requested 16,384 FFT samples' })).toContainText('showing 1,024 supported samples');
+  await expect(spectrum.getByRole('status').filter({ hasText: 'Requested 16,384 FFT samples' })).toContainText('This record supports 1,024 samples per trace.');
   await spectrum.getByRole('button', { name: 'Capture more samples for 16,384-point FFT', exact: true }).click();
   await expect(spectrum).toHaveAttribute('data-fft-used', '16384', { timeout: 60000 });
   await expect(spectrum.getByRole('combobox', { name: 'FFT samples', exact: true })).toHaveValue('16384');

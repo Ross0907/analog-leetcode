@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, Clock3, Cpu, FileCode2, Play, RotateCcw, Send, ShieldCheck, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { AlertTriangle, Check, Clock3, Cpu, FileCode2, Play, RotateCcw, Send, ShieldCheck, Trophy, X } from "lucide-react";
 import type { JudgeKind } from "../../lib/challenges";
 import type { CircuitDocument } from "../../lib/circuit-document";
 import { formatEngineering } from "../../lib/engineering";
+import { formatRankingValue, solutionRankingMetrics, type RankingValues } from "../../lib/solution-ranking";
 import {
   SIMULATOR_RUN_TIMEOUT_MS,
   SIMULATOR_WORKER_INITIALIZATION_TIMEOUT_MS,
@@ -23,6 +26,22 @@ type GradeResponse = {
   diagnostics: Array<{ label: string; value: string; passed: boolean }>;
   graderVersion: string;
   persisted: boolean;
+  authenticated: boolean;
+  ranking?: RankingValues;
+};
+
+type GradeFeedback =
+  | { kind: "result"; result: GradeResponse }
+  | { kind: "validation" | "unavailable"; message: string };
+
+type PreparedSimulation = { document: CircuitDocument; deck: string; probes?: readonly string[]; invalidationKey?: string };
+export type SchematicCheckOutcome =
+  | { kind: "result"; payload: SimulationPayload }
+  | { kind: "error"; message: string }
+  | { kind: "cancelled" };
+export type SchematicCheckRequest = {
+  prepare: () => PreparedSimulation;
+  finish: (outcome: SchematicCheckOutcome) => void;
 };
 
 type SimulatorWorkerSession = {
@@ -55,6 +74,8 @@ export function SimulationConsole({
   onRunningChange,
   onError,
   getCurrentInvalidationKey,
+  gradePlacement,
+  schematicCheck,
 }: {
   initialNetlist: string;
   probe?: string | readonly string[];
@@ -62,7 +83,7 @@ export function SimulationConsole({
   judge?: JudgeKind;
   circuitDocument?: CircuitDocument;
   autoRun?: boolean;
-  prepareCircuit?: () => { document: CircuitDocument; deck: string; probes?: readonly string[]; invalidationKey?: string };
+  prepareCircuit?: () => PreparedSimulation;
   prepareGrading?: () => CircuitDocument;
   onResult?: (payload: SimulationPayload | null, source?: 'schematic' | 'deck') => void;
   hideWaveforms?: boolean;
@@ -75,6 +96,8 @@ export function SimulationConsole({
   onRunningChange?: (running: boolean) => void;
   onError?: (message: string | null) => void;
   getCurrentInvalidationKey?: () => string;
+  gradePlacement?: { action: HTMLElement | null; feedback: HTMLElement | null; disabled: boolean };
+  schematicCheck?: SchematicCheckRequest | null;
 }) {
   const [netlist, setNetlist] = useState(initialNetlist);
   const [analysisSource, setAnalysisSource] = useState<"schematic" | "deck">(prepareCircuit ? "schematic" : "deck");
@@ -82,7 +105,7 @@ export function SimulationConsole({
   const [probeText, setProbeText] = useState(initialProbeText);
   const [simulation, setSimulation] = useState<SimulationPayload | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
-  const [grade, setGrade] = useState<GradeResponse | null>(null);
+  const [grade, setGrade] = useState<GradeFeedback | null>(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const workerSessionRef = useRef<SimulatorWorkerSession | null>(null);
@@ -91,14 +114,25 @@ export function SimulationConsole({
   const mountedRef = useRef(false);
   const prepareWorkerRef = useRef<() => SimulatorWorkerSession | null>(() => null);
   const submissionSequenceRef = useRef(0);
+  const retrySubmissionRef = useRef<{ document: string; id: string } | null>(null);
   const previousInvalidationRef = useRef(invalidationKey);
   const previousRunRequestRef = useRef(runRequest);
+  const previousCheckRequestRef = useRef(schematicCheck);
+  const activeCheckRef = useRef<SchematicCheckRequest | null>(null);
   const preparedInvalidationRef = useRef<string | undefined>(undefined);
   const preparedGradeInvalidationRef = useRef<string | undefined>(undefined);
 
   useEffect(() => { onResult?.(simulation, analysisSource); }, [simulation, onResult, analysisSource]);
   useEffect(() => { onRunningChange?.(running); }, [running, onRunningChange]);
   useEffect(() => { onError?.(simError); }, [simError, onError]);
+
+  const completeCheck = useCallback((outcome: SchematicCheckOutcome) => {
+    const request = activeCheckRef.current;
+    if (!request) return false;
+    activeCheckRef.current = null;
+    request.finish(outcome);
+    return true;
+  }, []);
 
   const disposeWorker = useCallback((session = workerSessionRef.current) => {
     if (!session) return;
@@ -118,8 +152,8 @@ export function SimulationConsole({
     if (!mountedRef.current || activeRunRef.current !== runId) return;
     activeRunRef.current = null;
     setRunning(false);
-    setSimError(message);
-  }, [disposeWorker]);
+    if (!completeCheck({ kind: "error", message })) setSimError(message);
+  }, [completeCheck, disposeWorker]);
 
   const dispatchRequest = useCallback((session: SimulatorWorkerSession, request: SimulatorWorkerRequest) => {
     if (workerSessionRef.current !== session || session.phase !== "ready" || activeRunRef.current !== request.id) return;
@@ -202,8 +236,9 @@ export function SimulationConsole({
       if (!mountedRef.current || activeRunRef.current !== runId) return;
       activeRunRef.current = null;
       setRunning(false);
-      if (message.ok) setSimulation(message.payload);
-      else setSimError(message.error);
+      if (message.ok) {
+        if (!completeCheck({ kind: "result", payload: message.payload })) setSimulation(message.payload);
+      } else if (!completeCheck({ kind: "error", message: message.error })) setSimError(message.error);
       queueMicrotask(() => {
         if (mountedRef.current && !workerSessionRef.current) prepareWorkerRef.current();
       });
@@ -219,14 +254,17 @@ export function SimulationConsole({
     worker.onmessageerror = handleWorkerFailure;
     session.armInitializationTimeout();
     return session;
-  }, [dispatchRequest, disposeWorker, finishWithError]);
+  }, [completeCheck, dispatchRequest, disposeWorker, finishWithError]);
 
   const cancelSimulation = useCallback(() => {
     if (activeRunRef.current) disposeWorker();
     activeRunRef.current = null;
     preparedInvalidationRef.current = undefined;
-    if (mountedRef.current) setRunning(false);
-  }, [disposeWorker]);
+    if (mountedRef.current) {
+      setRunning(false);
+      completeCheck({ kind: "cancelled" });
+    }
+  }, [completeCheck, disposeWorker]);
 
   useEffect(() => {
     if (previousInvalidationRef.current === invalidationKey) return;
@@ -241,47 +279,53 @@ export function SimulationConsole({
     return () => clearTimeout(timer);
   }, [invalidationKey, cancelSimulation]);
 
-  const runSimulation = useCallback((sourceOverride?: 'schematic' | 'deck') => {
+  const runSimulation = useCallback((sourceOverride?: 'schematic' | 'deck', check?: SchematicCheckRequest) => {
     cancelSimulation();
     setRunning(true);
-    setSimError(null);
-    setSimulation(null);
-    setGrade(null);
+    activeCheckRef.current = check ?? null;
+    if (!check) {
+      setSimError(null);
+      setSimulation(null);
+      setGrade(null);
+    }
+    const reportRunError = (message: string) => {
+      activeRunRef.current = null;
+      setRunning(false);
+      if (!completeCheck({ kind: "error", message })) setSimError(message);
+    };
     const id = crypto.randomUUID();
     activeRunRef.current = id;
-    const source = requireSchematic ? 'schematic' : sourceOverride ?? analysisSource;
-    if (sourceOverride) setAnalysisSource(source);
+    const source = check || requireSchematic ? 'schematic' : sourceOverride ?? analysisSource;
+    if (sourceOverride && !check) setAnalysisSource(source);
     let probes: string[] = [];
     try { if (source === 'deck') probes = validateSimulatorProbes(probeText.split(/[\s,]+/).filter(Boolean)); }
     catch (error) {
-      activeRunRef.current = null;
-      setRunning(false);
-      setSimError(error instanceof Error ? error.message : "Probe selection is invalid.");
+      reportRunError(error instanceof Error ? error.message : "Probe selection is invalid.");
       return;
     }
     let runNetlist = netlist;
     if (source === "schematic") {
       try {
-        if (!prepareCircuit) throw new Error("Wire the circuit in the schematic before running it.");
-        const prepared = prepareCircuit();
+        const prepare = check?.prepare ?? prepareCircuit;
+        if (!prepare) throw new Error("Wire the circuit in the schematic before running it.");
+        const prepared = prepare();
         preparedInvalidationRef.current = prepared.invalidationKey ?? invalidationKey;
         runNetlist = prepared.deck;
         probes = validateSimulatorProbes(prepared.probes ?? probeText.split(/[\s,]+/).filter(Boolean));
-        setProbeText(probes.join(", "));
-        setNetlist(runNetlist);
+        if (!check) {
+          setProbeText(probes.join(", "));
+          setNetlist(runNetlist);
+        }
       } catch (cause) {
         preparedInvalidationRef.current = getCurrentInvalidationKey?.() ?? invalidationKey;
-        activeRunRef.current = null; setRunning(false);
-        setSimError(cause instanceof Error ? cause.message : "Check the schematic wiring before running.");
+        reportRunError(cause instanceof Error ? cause.message : "Check the schematic wiring before running.");
         return;
       }
     }
     const request = { type: "run", id, netlist: runNetlist, probes } satisfies SimulatorWorkerRequest;
     const session = prepareWorker();
     if (!session) {
-      activeRunRef.current = null;
-      setRunning(false);
-      setSimError("The simulator worker could not start. Try reloading this page.");
+      reportRunError("The simulator worker could not start. Try reloading this page.");
       return;
     }
     if (session.phase === "initializing") {
@@ -290,7 +334,7 @@ export function SimulationConsole({
     } else if (session.phase === "ready") {
       dispatchRequest(session, request);
     }
-  }, [cancelSimulation, dispatchRequest, netlist, prepareWorker, probeText, requireSchematic, prepareCircuit, analysisSource, invalidationKey, getCurrentInvalidationKey]);
+  }, [cancelSimulation, completeCheck, dispatchRequest, netlist, prepareWorker, probeText, requireSchematic, prepareCircuit, analysisSource, invalidationKey, getCurrentInvalidationKey]);
 
   useEffect(() => {
     if (previousRunRequestRef.current === runRequest) return;
@@ -298,6 +342,15 @@ export function SimulationConsole({
     const timer = setTimeout(() => { previousRunRequestRef.current = runRequest; runSimulation(runRequestSource); }, 0);
     return () => clearTimeout(timer);
   }, [runRequest, runRequestSource, runSimulation]);
+
+  useEffect(() => {
+    if (!schematicCheck || previousCheckRequestRef.current === schematicCheck) return;
+    const timer = setTimeout(() => {
+      previousCheckRequestRef.current = schematicCheck;
+      runSimulation("schematic", schematicCheck);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [schematicCheck, runSimulation]);
 
   useEffect(() => {
     prepareWorkerRef.current = prepareWorker;
@@ -309,6 +362,7 @@ export function SimulationConsole({
     return () => {
       mountedRef.current = false;
       activeRunRef.current = null;
+      activeCheckRef.current = null;
       autoRunStartedRef.current = false;
       disposeWorker();
     };
@@ -322,7 +376,7 @@ export function SimulationConsole({
   }, [autoRun, runSimulation]);
 
   async function submitSolution() {
-    if (!challengeSlug || !judge) return;
+    if (!challengeSlug || !judge || submitting || gradePlacement?.disabled) return;
     const submissionSequence = ++submissionSequenceRef.current;
     let submittedDocument: CircuitDocument | undefined;
     try {
@@ -331,20 +385,18 @@ export function SimulationConsole({
     }
     catch (cause) {
       preparedGradeInvalidationRef.current = getCurrentInvalidationKey?.() ?? invalidationKey;
-      setGrade({ passed: false, score: 0, summary: cause instanceof Error ? cause.message : "Check the circuit connections before submitting.", diagnostics: [], graderVersion: "client-validation", persisted: false });
+      setGrade({ kind: "validation", message: cause instanceof Error ? cause.message : "Check the circuit connections before submitting." });
       return;
     }
     if (!submittedDocument) {
-      setGrade({
-        passed: false,
-        score: 0,
-        summary: "Return to the schematic and prepare the circuit before running the fixed-topology check.",
-        diagnostics: [],
-        graderVersion: "client-validation",
-        persisted: false,
-      });
+      setGrade({ kind: "validation", message: "Return to the schematic and prepare the circuit before submitting." });
       return;
     }
+    const document = JSON.stringify(submittedDocument);
+    const attempt = retrySubmissionRef.current?.document === document
+      ? retrySubmissionRef.current
+      : { document, id: crypto.randomUUID() };
+    retrySubmissionRef.current = attempt;
     setSubmitting(true);
     setGrade(null);
     try {
@@ -354,29 +406,77 @@ export function SimulationConsole({
         body: JSON.stringify({
           problemSlug: challengeSlug,
           problemVersion: 1,
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: attempt.id,
           circuitDocument: submittedDocument,
         }),
       });
-      const payload = await response.json() as GradeResponse & { error?: string };
-      if (!response.ok) throw new Error(payload.error || "The judge rejected this request.");
-      if (submissionSequenceRef.current === submissionSequence) setGrade(payload);
+      const payload = await response.json().catch(() => null) as (GradeResponse & { error?: string }) | null;
+      if (response.status === 409 && retrySubmissionRef.current === attempt) retrySubmissionRef.current = null;
+      if (!response.ok || !payload || typeof payload.passed !== "boolean") {
+        throw new Error(payload?.error || "AnaCode could not confirm the submission. Try again.");
+      }
+      if ((payload.persisted || !payload.authenticated) && retrySubmissionRef.current === attempt) retrySubmissionRef.current = null;
+      if (payload.passed && payload.persisted && payload.ranking) {
+        window.dispatchEvent(new CustomEvent("anacode-rankings-changed", { detail: challengeSlug }));
+      }
+      if (submissionSequenceRef.current === submissionSequence) setGrade({ kind: "result", result: payload });
     } catch (error) {
       if (submissionSequenceRef.current === submissionSequence) setGrade({
-        passed: false,
-        score: 0,
-        summary: error instanceof Error ? error.message : "The judge is temporarily unavailable.",
-        diagnostics: [],
-        graderVersion: "unavailable",
-        persisted: false,
+        kind: "unavailable",
+        message: error instanceof Error ? error.message : "AnaCode could not confirm the submission. Try again.",
       });
     } finally {
       if (submissionSequenceRef.current === submissionSequence) setSubmitting(false);
     }
   }
 
+  const submitButton = challengeSlug && judge ? (
+    <button className="button button-small button-submit" type="button" onClick={submitSolution} disabled={submitting || gradePlacement?.disabled}>
+      {submitting ? "Submitting…" : <><Send size={15} aria-hidden="true" /> Submit circuit</>}
+    </button>
+  ) : null;
+  const result = grade?.kind === "result" ? grade.result : null;
+  const rankingMeasurements = result?.passed && result.ranking && challengeSlug ? solutionRankingMetrics(challengeSlug).flatMap(metric => {
+    const value = result.ranking?.[metric.id];
+    return typeof value === "number" ? [`${metric.label} ${formatRankingValue(value, metric)}`] : [];
+  }) : [];
+  const gradeCard = result ? (
+    <div className={result.passed ? "grade-card passed" : "grade-card failed"} aria-live={gradePlacement?.feedback ? undefined : "polite"}>
+      <div className="grade-mark">{result.passed ? <Check size={24} /> : <X size={24} />}</div>
+      <div className="grade-summary">
+        <span>{result.passed ? "Fixed-topology check passed" : "Fixed-topology check failed"}</span>
+        <strong>{result.summary}</strong>
+        <small>{result.persisted ? "Saved to your profile." : result.authenticated ? "Grade received. Submit again to retry saving." : "Guest result. Sign in before submitting to save your attempts."}</small>
+        {rankingMeasurements.length > 0 && challengeSlug && <>
+          <small aria-label="Ranking measurements">{rankingMeasurements.join(" · ")}</small>
+          <Link className="grade-ranking-link" href={`/leaderboard?problem=${encodeURIComponent(challengeSlug)}`}>
+            <Trophy size={13} aria-hidden="true" /> Compare solution rankings
+          </Link>
+        </>}
+      </div>
+      <div className="grade-diagnostics">
+        {result.diagnostics.map((diagnostic) => (
+          <span key={diagnostic.label} className={diagnostic.passed ? "ok" : "not-ok"}>
+            {diagnostic.passed ? <Check size={13} /> : <X size={13} />} {diagnostic.label} <b>{diagnostic.value}</b>
+          </span>
+        ))}
+      </div>
+      <div className="grade-score"><strong>{result.score}</strong><span>/ 100</span></div>
+    </div>
+  ) : grade && grade.kind !== "result" ? (
+    <div className="grade-card submission-issue" role="alert">
+      <div className="grade-mark"><AlertTriangle size={20} aria-hidden="true" /></div>
+      <div className="grade-summary">
+        <span>{grade.kind === "validation" ? "Check the schematic" : "Submission could not finish"}</span>
+        <strong>{grade.message}</strong>
+      </div>
+    </div>
+  ) : null;
+
   return (
     <div className={`sim-console${compact ? ' sim-console-compact' : ''}`}>
+      {gradePlacement?.action && submitButton && createPortal(submitButton, gradePlacement.action)}
+      {gradePlacement?.feedback && gradeCard && createPortal(gradeCard, gradePlacement.feedback)}
       <div className="sim-toolbar">
         <div className="sim-mode"><span className="ready-dot" /> SPICE <small>AC · DC · transient</small></div>
         <div className="sim-actions">
@@ -388,7 +488,7 @@ export function SimulationConsole({
           <button className="button button-small button-run" type="button" onClick={() => runSimulation()} disabled={running}>
             {running ? <><span className="spinner" /> Running</> : <><Play size={15} fill="currentColor" /> Run simulation</>}
           </button>
-          {compact && challengeSlug && judge && <button className="button button-small button-submit" type="button" onClick={submitSolution} disabled={submitting}>{submitting ? 'Checking…' : <><Send size={14}/>Check fixed topology</>}</button>}
+          {compact && !gradePlacement && submitButton}
         </div>
       </div>
 
@@ -455,30 +555,11 @@ export function SimulationConsole({
             <strong>{judge ? "Check your circuit" : "Simulation practice"}</strong>
             <span>{judge ? "Check the connections and component values in your current schematic against this challenge." : "Explore its response and compare it with the learning objectives."}</span>
           </div>
-          {judge && <button className="button button-submit" type="button" onClick={submitSolution} disabled={submitting}>
-            {submitting ? <><span className="spinner dark" /> Checking</> : <><Send size={16} /> {judge ? "Check fixed topology" : "Practice only"}</>}
-          </button>}
+          {!gradePlacement && submitButton}
         </div>
       )}
 
-      {grade && (
-        <div className={grade.passed ? "grade-card passed" : "grade-card failed"} aria-live="polite">
-          <div className="grade-mark">{grade.passed ? <Check size={24} /> : <X size={24} />}</div>
-          <div className="grade-summary">
-            <span>{grade.passed ? "Fixed-topology check passed" : "Fixed-topology check failed"}</span>
-            <strong>{grade.summary}</strong>
-            <small>{grade.persisted ? "Result saved" : "Practice result · sign in to save"} · {grade.graderVersion}</small>
-          </div>
-          <div className="grade-diagnostics">
-            {grade.diagnostics.map((diagnostic) => (
-              <span key={diagnostic.label} className={diagnostic.passed ? "ok" : "not-ok"}>
-                {diagnostic.passed ? <Check size={13} /> : <X size={13} />} {diagnostic.label} <b>{diagnostic.value}</b>
-              </span>
-            ))}
-          </div>
-          <div className="grade-score"><strong>{grade.score}</strong><span>/ 100</span></div>
-        </div>
-      )}
+      {!gradePlacement && gradeCard}
     </div>
   );
 }

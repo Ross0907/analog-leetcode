@@ -25,9 +25,21 @@ function inventory(directory){return readdirSync(directory,{withFileTypes:true})
   return [{path:relative(root,path).replaceAll('\\','/'),bytes:bytes.length,sha256:hash(bytes)}];
 });}
 const yosys=JSON.parse(readFileSync(join(root,'yosys/provenance.json'),'utf8'));
-assert.equal(yosys.version,'0.70.1258');
-for(const file of yosys.files){const bytes=readFileSync(join(root,'yosys',file.path));assert.equal(hash(bytes),file.sha256);assert.equal(hash(file.path.endsWith('.gz')?gunzipSync(bytes):bytes),file.sourceSha256);}
-const files=inventory(root);
-if(process.argv.includes('--record'))writeFileSync(join(root,'artifact-manifest.json'),JSON.stringify({schemaVersion:1,engines:['Icarus Verilog','VCDrom 1.6.0','Yosys 0.70'],files},null,2)+'\n');
-else assert.deepEqual(files,JSON.parse(readFileSync(join(root,'artifact-manifest.json'),'utf8')).files,'HDL assets changed; review and record the inventory.');
-console.log(`HDL: ${files.length} runtime, source and license files verified.`);
+const lockedYosys = JSON.parse(readFileSync('package-lock.json', 'utf8')).packages['node_modules/@yowasp/yosys'];
+assert.equal(yosys.version, lockedYosys.version, 'Vendored Yosys must match the locked release');
+assert.equal(yosys.archiveIntegrity, lockedYosys.integrity, 'Yosys archive integrity drift');
+for (const file of yosys.files) {
+  const bytes = readFileSync(join(root, 'yosys', file.path));
+  assert.equal(bytes.length, file.bytes, `Yosys asset size drift: ${file.path}`);
+  assert.equal(hash(bytes), file.sha256, `Yosys asset hash drift: ${file.path}`);
+  assert.equal(hash(file.path.endsWith('.gz') ? gunzipSync(bytes) : bytes), file.sourceSha256, `Yosys source bytes drift: ${file.path}`);
+}
+const manifest = {
+  schemaVersion: 1,
+  engines: ['Icarus Verilog', 'VCDrom 1.6.0', `Yosys ${yosys.upstream.version}`],
+  files: inventory(root),
+};
+const manifestPath = join(root, 'artifact-manifest.json');
+if (process.argv.includes('--record')) writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+else assert.deepEqual(manifest, JSON.parse(readFileSync(manifestPath, 'utf8')), 'HDL assets changed; review and record the inventory.');
+console.log(`HDL: ${manifest.files.length} runtime, source and license files verified.`);

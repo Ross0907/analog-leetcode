@@ -8,14 +8,13 @@ type KiCadWindow = Window & {
 };
 
 async function nativeKiCadEditor(page: Page): Promise<Frame> {
-  await expect(page.getByRole('button', { name: 'Capture all probes' })).toBeEnabled({ timeout: 30_000 });
-  const frame = await (await page.locator('iframe[title="CircuitJS schematic editor"]').elementHandle())?.contentFrame();
+  const frame = await (await page.locator('iframe[title="CircuitJS schematic editor"]').elementHandle({ timeout: 30_000 })).contentFrame();
   if (!frame) throw new Error('The native schematic frame is missing.');
   await expect.poll(() => frame.evaluate(() => {
     const native = window as unknown as KiCadWindow;
-    return { ready: native.AnaCodeKiCad?.ready ?? false, source: native.AnaCodeKiCad?.source, error: native.AnaCodeKiCadError ?? null };
+    return { ready: native.AnaCodeKiCad?.ready ?? false, starterLoaded: Boolean(native.CircuitJS1?.getElements().length), source: native.AnaCodeKiCad?.source, error: native.AnaCodeKiCadError ?? null };
   }), { message: 'The attributed symbol library must load in the native editor', timeout: 30_000 }).toEqual({
-    ready: true, source: 'Analog Canvas textbook symbols; KiCad fallback symbols', error: null,
+    ready: true, starterLoaded: true, source: 'Analog Canvas textbook symbols; KiCad fallback symbols', error: null,
   });
   return frame;
 }

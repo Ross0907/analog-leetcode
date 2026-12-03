@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSpectrum, centeredSpectrumSpan } from '../lib/waveform-analysis';
+import { computeSpectrum, computeSpectrumDetail, centeredSpectrumSpan } from '../lib/waveform-analysis';
 import { prepareFftRecord, fftResolutionRequest } from '../lib/fft-sampling';
 
 const tone = (length: number, rate: number, frequency = 1000, window: 'hann' | 'rectangular' = 'hann') => {
@@ -41,6 +41,14 @@ test('center selected peak is an honest symmetric display crop on linear and log
   assert.ok(Math.abs((linear.start + linear.stop) / 2 - spectrum.dominantFrequency!) < 1e-8);
   assert.ok(Math.abs(Math.sqrt(log.start * log.stop) - spectrum.dominantFrequency!) < 1e-8);
   assert.deepEqual(spectrum, copy); assert.equal(centeredSpectrumSpan({ ...spectrum, displayPeakFrequency: null }), null);
+});
+
+test('high-resolution peak view keeps real neighboring bins readable in a narrow crop', () => {
+  const spectrum = tone(131072, 65536), peak = spectrum.displayPeakFrequency!;
+  const linear = centeredSpectrumSpan(spectrum)!, log = centeredSpectrumSpan(spectrum, true)!;
+  assert.ok(Math.abs((linear.stop - linear.start) / spectrum.binWidth - 32) < 1e-9);
+  assert.ok(log.stop - log.start <= linear.stop - linear.start);
+  assert.ok(Math.abs(Math.sqrt(log.start * log.stop) - peak) < 1e-9);
 });
 
 test('centering remains available above the metric bandwidth limit without inventing space beyond Nyquist', () => {
@@ -118,4 +126,51 @@ test('tiny DC ripple keeps its absolute units rather than becoming a normalized 
   const constant = computeSpectrum(time, time.map(() => 1.8), { length, window: 'hann', removeDc: true });
   assert.equal(constant.dominantFrequency, null);
   assert.ok(Math.max(...constant.decibels) < -230, 'Floating-point summation residual remains tiny and cannot appear as a full-scale tone');
+});
+
+test('FFT peak detail evaluates the same acquired signal at off-bin frequencies', () => {
+  const length = 8192;
+  const time = Array.from({ length }, (_, sample) => sample / length);
+  const frequency = 700.375;
+  const values = time.map(t => 1.8 + .532 * Math.sin(2 * Math.PI * frequency * t));
+  const settings = { length, window: 'hann', removeDc: true } as const;
+  const original = computeSpectrum(time, values, settings);
+  const detail = computeSpectrumDetail(time, values, settings, { start: 685, stop: 715 })!;
+  const index = detail.amplitudes.reduce((maximum, value, i) => value > detail.amplitudes[maximum]! ? i : maximum, 0);
+  assert.equal(original.binWidth, 1);
+  assert.equal(detail.stepHz, .125);
+  assert.equal(detail.frequencies[index], frequency);
+  assert.ok(Math.abs(detail.amplitudes[index]! - .532) < 1e-8);
+  assert.ok(detail.amplitudes[index]! > original.amplitudes[700]!);
+  for (let i = 0; i < detail.frequencies.length; i += 8) {
+    const bin = detail.frequencies[i]!;
+    assert.ok(Math.abs(detail.amplitudes[i]! - original.amplitudes[bin]!) < 1e-11);
+  }
+  assert.equal(computeSpectrumDetail(time, values, settings, { start: 1, stop: 500 }), null);
+});
+
+test('weighted DC removal preserves an off-bin peak and leaves a constant record exactly flat', () => {
+  const length = 8192;
+  const time = Array.from({ length }, (_, sample) => sample / length);
+  const settings = { length, window: 'blackman-harris', removeDc: true } as const;
+  const periodic = computeSpectrum(time, time.map(t => 5 + Math.sin(2 * Math.PI * 100.375 * t)), settings);
+  assert.ok(periodic.amplitudes[0]! < 1e-12);
+  assert.ok(periodic.amplitudes[1]! < 1e-5);
+  const constant = computeSpectrum(time, time.map(() => 1.8), settings);
+  assert.ok(constant.amplitudes.every(amplitude => amplitude === 0));
+  assert.equal(computeSpectrum(time, time.map(() => 1.8), { ...settings, removeDc: false }).displayPeakFrequency, null);
+});
+
+test('doubling acquired samples over the same interval moves a real component inside Nyquist', () => {
+  const frequency = 95_000;
+  for (const length of [131_072, 262_144]) {
+    const time = Array.from({ length }, (_, sample) => sample / length);
+    const values = time.map(t => .25 * Math.sin(2 * Math.PI * frequency * t));
+    const spectrum = computeSpectrum(time, values, { length, window: 'hann', removeDc: true });
+    const expected = length === 131_072 ? length - frequency : frequency;
+    assert.equal(spectrum.length, length);
+    assert.equal(spectrum.binWidth, 1, 'The physical duration still determines the bin spacing');
+    assert.equal(spectrum.displayPeakFrequency, expected);
+    assert.ok(Math.abs(spectrum.amplitudes[expected]! - .25) < 1e-9);
+  }
 });

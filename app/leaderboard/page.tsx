@@ -1,26 +1,52 @@
 import type { Metadata } from "next";
-import { BarChart3, Target } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { challenges } from "../../lib/challenges";
+import { solutionRankingMetrics } from "../../lib/solution-ranking";
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
+import { SolutionRankings } from "../components/solution-rankings";
+import styles from "../components/solution-rankings.module.css";
 
-export const metadata: Metadata = { title: "Community activity", description: "Status of future public AnaCode community statistics." };
+export const metadata: Metadata = {
+  title: "Solution rankings",
+  description: "Compare component counts, power, and design margins from accepted AnaCode circuit submissions.",
+};
 
-export default function LeaderboardPage() {
+const rankedProblems = challenges.flatMap(({ slug, title }) => {
+  const metrics = solutionRankingMetrics(slug);
+  return metrics.length ? [{ slug, title, metrics }] : [];
+});
+
+export default async function LeaderboardPage({ searchParams }: { searchParams: Promise<{ problem?: string | string[] }> }) {
+  const { problem } = await searchParams;
+  const selected = rankedProblems.find(({ slug }) => slug === problem) ?? rankedProblems[0];
+
   return (
     <>
       <SiteHeader />
       <main className="page-main">
-        <section className="leaderboard-hero shell">
-          <div className="eyebrow"><BarChart3 size={15} /> Community activity</div>
-          <h1>Public rankings are not live.</h1>
-          <p>AnaCode is focused on the editor, simulator, challenge quality, and trustworthy result checking before adding competitive features.</p>
-        </section>
-        <section className="shell leaderboard-shell">
-          <div className="season-card"><div><Target size={22} /><span>Product status</span></div><strong>A leaderboard will open only when it reflects real participation</strong><p>No seeded accounts, invented activity, or placeholder acceptance rates will be presented as community data.</p></div>
-          <div className="leaderboard-table">
-            <div className="leaderboard-empty"><BarChart3 size={24} /><strong>No public community statistics yet</strong><span>When enabled, statistics will be derived only from saved, server-verified submissions with clear scoring rules.</span></div>
+        <header className={`shell ${styles.directoryHero}`}>
+          <h1>Solution rankings</h1>
+          <p>Compare accepted circuits by the engineering measurements verified for each problem.</p>
+        </header>
+        {selected && (
+          <div className={`shell ${styles.directory}`}>
+            <nav className={styles.problemList} aria-label="Ranked circuit problems">
+              <h2>Ranked problems</h2>
+              <ul>
+                {rankedProblems.map(({ slug, title }) => (
+                  <li key={slug}>
+                    <Link href={`/leaderboard?problem=${slug}`} aria-current={slug === selected.slug ? "page" : undefined}>
+                      {title}<ChevronRight size={14} aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+            <SolutionRankings key={selected.slug} slug={selected.slug} metrics={selected.metrics} title={selected.title} detailed />
           </div>
-        </section>
+        )}
       </main>
       <SiteFooter />
     </>

@@ -52,11 +52,13 @@ test("rate-limit subjects are secret-keyed, domain-separated, and validated", as
   const replay = await hmacRateLimitSubject("203.0.113.8", TEST_SECRET);
   const anotherAddress = await hmacRateLimitSubject("203.0.113.9", TEST_SECRET);
   const anotherSecret = await hmacRateLimitSubject("203.0.113.8", `${TEST_SECRET}-rotated`);
+  const contribution = await hmacRateLimitSubject("203.0.113.8", TEST_SECRET, "contribution");
 
   assert.match(first, /^[0-9a-f]{64}$/);
   assert.equal(first, replay);
   assert.notEqual(first, anotherAddress);
   assert.notEqual(first, anotherSecret);
+  assert.notEqual(first, contribution);
   await assert.rejects(() => hmacRateLimitSubject("203.0.113.8", "too-short"), /at least 32 bytes/);
   await assert.rejects(() => hmacRateLimitSubject("203.0.113.8, 198.51.100.2", TEST_SECRET), /invalid/);
 });

@@ -17,7 +17,7 @@ function openShortcuts() {
   for(const [action,keys]of [
     ['Move cursor','Move / drag in the top time ruler'],['Plot click',preferences.clickAction==='cursor'?'Move cursor':'Reset displayed range'],['Scroll signal rows','Wheel'],['Scroll time','Shift + wheel / time scrollbar'],['Zoom around the cursor','Ctrl / ⌘ + wheel'],
     ['Fit the whole record',(preferences.fitKey||'f').toUpperCase()],['Zoom in / out','+ / −'],['Zoom to a time area','Drag waveform (default); '+(preferences.areaKey||'z').toUpperCase()+' toggles'],['Cancel area zoom','Escape'],
-    ['Cursor to start / end','Home / End'],['Center view on cursor',(preferences.centerKey||'c').toUpperCase()],['Previous / next signal transition','Alt + ← / →'],['Signal radix and analog display','Right-click signal'],
+    ['Select signal for transition navigation','Click signal name'],['Cursor to start / end','Home / End'],['Center view on cursor',(preferences.centerKey||'c').toUpperCase()],['Previous / next signal transition','Alt + ← / →'],['Signal radix and analog display','Right-click signal / Shift + F10'],
     ['Resize signal table or columns','Drag divider / ← / →'],['Open shortcuts','?'],
   ]){const row=document.createElement('div');row.className='wd-help-panel-row';const name=document.createElement('span'),key=document.createElement('kbd');name.textContent=action;key.textContent=keys;row.append(name,key);shortcutsContent.append(row);}
   if (!shortcuts.open) shortcuts.showModal();
@@ -79,5 +79,7 @@ window.addEventListener('message', event => {
   if(event.data?.type !== 'anacode-vcd' || typeof event.data.vcd !== 'string' || event.data.vcd.length > 8*1024*1024) return;
   void display(event.data.vcd);
 });
-document.documentElement.dataset.theme=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+let theme=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+try{const saved=localStorage.getItem('anacode-theme');if(saved==='light'||saved==='dark')theme=saved;}catch{/* Keep the system theme if storage is unavailable. */}
+document.documentElement.dataset.theme=theme;
 window.parent.postMessage({ type: 'anacode-viewer-ready' }, location.origin);

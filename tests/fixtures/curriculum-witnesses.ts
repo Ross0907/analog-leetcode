@@ -15,7 +15,7 @@ const edits: Record<string, [string, string][]> = {
   'notch-unwanted-tone': [['c 352 272 352 416 0 1e-8 0', 'c 352 272 352 416 0 1e-7 0']],
   'diode-rectifier-ripple': [['c 400 128 400 352 0 0.00022 0', 'c 400 128 400 352 0 0.001 0']],
   'pipeline-residue-block': [['r 352 112 512 112 0 19000', 'r 352 112 512 112 0 20000']],
-  'r2r-dac-settling-budget': [['c 128 128 128 16 0 2.2e-10 0', 'c 128 128 128 16 0 1e-10 0']],
+  'r2r-dac-settling-budget': [['c 16 128 16 256 0 2.2e-10 0', 'c 16 128 16 256 0 1e-10 0']],
   'sar-conversion-sequence': [['207 352 416 272 416 0 vin', '207 352 416 272 416 0 dac'], ['207 352 448 272 448 0 dac', '207 352 448 272 448 0 vin']],
   'delta-sigma-output-filter': [['c 352 128 352 320 0 2.2e-7 0', 'c 352 128 352 320 0 1e-6 0']],
   'lm741-tia-compensation': [['c 352 160 512 160 0 2e-12 0', 'c 352 160 512 160 0 1e-10 0']],
@@ -23,6 +23,15 @@ const edits: Record<string, [string, string][]> = {
   'reject-short-input-glitch': [['c 352 128 352 352 0 1e-8 0', 'c 352 128 352 352 0 1e-7 0']],
   'rlc-bandpass-selectivity': [['c 288 128 480 128 0 4.7e-9 0', 'c 288 128 480 128 0 1e-8 0']],
   'buffered-antialias-poles': [['c 736 144 736 352 0 1e-9 0', 'c 736 144 736 352 0 1e-8 0']],
+};
+// These measurement exercises ship with an in-spec example. Deliberate
+// edits exercise rejection while preserving a valid, solvable schematic.
+const outOfSpecEdits: Record<string, [string, string]> = {
+  'bjt-bias-across-beta': ['r 432 96 432 208 0 3300', 'r 432 96 432 208 0 8200'],
+  'mosfet-gate-drive': ['r 128 128 352 128 0 10', 'r 128 128 352 128 0 20'],
+  'sallen-key-q': ['r 96 208 240 208 0 2200', 'r 96 208 240 208 0 3300'],
+  'cmos-inverter-trip-point': ['v -64 288 -64 160 0 0 40 1.8', 'v -64 288 -64 160 0 0 40 1.2'],
+  'transimpedance-stability': ['r 224 96 464 96 0 100000', 'r 224 96 464 96 0 47000'],
 };
 const wires = '\nw 96 128 240 128 0\nw 368 128 368 192 0\nw 368 192 432 192 0\nw 96 288 96 384 0\nw 432 320 432 384 0\nw 432 192 512 192 0\n';
 
@@ -39,6 +48,11 @@ export function curriculumVariants(challenge: Challenge) {
     variants.push({ name: 'solution', circuit: solved, incomplete: false });
   }
   if (challenge.slug === 'bjt-bias-across-beta') for (const beta of [80, 240]) variants.push({ name: 'beta-' + beta, circuit: starter.replace('0 1 0 0 120 default', '0 1 0 0 ' + beta + ' default'), incomplete: false });
+  if (outOfSpecEdits[challenge.slug]) {
+    const [from, to] = outOfSpecEdits[challenge.slug];
+    if (!starter.includes(from)) throw Error('Out-of-spec witness no longer matches ' + challenge.slug + ': ' + from);
+    variants.push({ name: 'out-of-spec', circuit: starter.replace(from, to), incomplete: false });
+  }
   return variants;
 }
 
@@ -60,13 +74,15 @@ export function verifyCurriculumAnswer(challenge: Challenge, result: SimulationP
   if (challenge.designChecks?.length) {
     const checks = evaluateDesignChecks(challenge.designChecks, result);
     require(checks.every(check => check.measured !== null), JSON.stringify(checks));
-    require(checks.every(check => check.passed) === (variant === 'solution'), 'design target state: ' + JSON.stringify(checks));
+    const expectedPass = variant !== 'out-of-spec' && (Boolean(outOfSpecEdits[challenge.slug]) || variant === 'solution');
+    require(checks.every(check => check.passed) === expectedPass, 'design target state: ' + JSON.stringify(checks));
+    if (variant === 'out-of-spec') return checks;
     if (challenge.slug === 'diode-rectifier-ripple') {
       const current = result.traces.find(trace => trace.quantity === 'current' && /v1/i.test(trace.name));
       require(Boolean(current), 'missing actual source-current waveform');
       require(current!.values.every(value => Math.abs(value) <= 3), 'source/diode surge exceeds 3 A');
     }
-    return checks;
+    if (!outOfSpecEdits[challenge.slug]) return checks;
   }
   switch (challenge.slug) {
     case 'precision-voltage-divider': case 'wire-adc-reference': require(Math.abs(measurement(result, 'vout') - 2.5) < .001, 'divider voltage'); break;

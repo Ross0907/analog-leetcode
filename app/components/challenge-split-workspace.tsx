@@ -1,8 +1,7 @@
 "use client";
 
-/* eslint-disable jsx-a11y-x/no-noninteractive-element-interactions, jsx-a11y-x/no-noninteractive-tabindex -- ARIA separators become interactive when they expose a value and keyboard controls. */
-
 import { Children, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { WorkspaceDivider } from "./workspace-divider";
 
 const STORAGE_KEY = "anacode-challenge-split";
 const MIN_PERCENT = 16;
@@ -18,9 +17,8 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
   const panes = Children.toArray(children);
   const [problemPercent, setProblemPercent] = useState(DEFAULT_PERCENT);
   const [problemMode, setProblemMode] = useState<ProblemMode>("expanded");
+  const [resizing, setResizing] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const draggingRef = useRef<number | null>(null);
-  const latestPercentRef = useRef(DEFAULT_PERCENT);
 
   useEffect(() => {
     let saved = DEFAULT_PERCENT;
@@ -32,25 +30,15 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
       if (preference === "compact" || preference === "collapsed") mode = preference;
     } catch { /* Private browser sessions can disable storage. */ }
     const timer = window.setTimeout(() => {
-      latestPercentRef.current = saved;
       setProblemPercent(saved);
       setProblemMode(mode);
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
-  function updateFromClientX(clientX: number) {
-    const bounds = containerRef.current?.getBoundingClientRect();
-    if (!bounds || bounds.width <= 0) return;
-    const next = clamp(((clientX - bounds.left) / bounds.width) * 100, MIN_PERCENT, MAX_PERCENT);
-    latestPercentRef.current = next;
-    setProblemPercent(next);
-  }
-
-  function finishResize(pointerId: number) {
-    if (draggingRef.current !== pointerId) return;
-    draggingRef.current = null;
-    persist(STORAGE_KEY, latestPercentRef.current.toFixed(2));
+  function setPaneWidth(width: number) {
+    setProblemPercent(width);
+    persist(STORAGE_KEY, width.toFixed(2));
   }
 
   return (
@@ -62,8 +50,7 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
           aria-controls="problem-description-pane" onClick={() => {
             setProblemMode(mode);
             if (mode === 'compact' && problemMode !== 'compact') {
-              const next = Math.min(problemPercent, 21);
-              setProblemPercent(next); latestPercentRef.current = next; persist(STORAGE_KEY, String(next));
+              setPaneWidth(Math.min(problemPercent, 21));
             }
             persist(`${STORAGE_KEY}-mode`, mode);
           }}>{mode === "expanded" ? "Expand description" : mode === "compact" ? "Compact description" : "Hide description"}</button>
@@ -73,47 +60,24 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
       ref={containerRef}
       className="challenge-workspace"
       data-problem-mode={problemMode}
+      data-resizing={resizing || undefined}
       style={{ "--problem-pane-percent": `${problemPercent}%` } as CSSProperties}
     >
       <div id="problem-description-pane" className="problem-pane-container" hidden={problemMode === "collapsed"}>{panes[0]}</div>
-      <div
+      <WorkspaceDivider
         className="challenge-splitter"
         hidden={problemMode === "collapsed"}
-        role="separator"
-        tabIndex={0}
-        aria-label="Resize problem and schematic panes"
-        aria-orientation="vertical"
-        aria-valuemin={MIN_PERCENT}
-        aria-valuemax={MAX_PERCENT}
-        aria-valuenow={Math.round(problemPercent)}
-        onDoubleClick={() => {
-          setProblemPercent(DEFAULT_PERCENT);
-          latestPercentRef.current = DEFAULT_PERCENT;
-          persist(STORAGE_KEY, String(DEFAULT_PERCENT));
-        }}
-        onPointerDown={(event) => {
-          draggingRef.current = event.pointerId;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          updateFromClientX(event.clientX);
-        }}
-        onPointerMove={(event) => {
-          if (draggingRef.current === event.pointerId) updateFromClientX(event.clientX);
-        }}
-        onPointerUp={(event) => finishResize(event.pointerId)}
-        onPointerCancel={(event) => finishResize(event.pointerId)}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home") return;
-          event.preventDefault();
-          const next = event.key === "Home"
-            ? DEFAULT_PERCENT
-            : clamp(problemPercent + (event.key === "ArrowLeft" ? -2 : 2), MIN_PERCENT, MAX_PERCENT);
-          latestPercentRef.current = next;
-          setProblemPercent(next);
-          persist(STORAGE_KEY, String(next));
-        }}
-      >
-        <span aria-hidden="true" />
-      </div>
+        label="Resize problem and schematic panes"
+        controls="problem-description-pane"
+        orientation="vertical"
+        minimum={MIN_PERCENT}
+        maximum={MAX_PERCENT}
+        defaultValue={DEFAULT_PERCENT}
+        value={problemPercent}
+        unitsPerPixel={() => 100 / (containerRef.current?.clientWidth || 0)}
+        onChange={setPaneWidth}
+        onActive={setResizing}
+      />
       {panes[1]}
     </div>
     </>
@@ -122,8 +86,4 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
 
 function persist(key: string, value: string) {
   try { window.localStorage.setItem(key, value); } catch { /* Resizing still works without storage. */ }
-}
-
-function clamp(value: number, minimum: number, maximum: number) {
-  return Math.min(maximum, Math.max(minimum, value));
 }

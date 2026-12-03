@@ -54,13 +54,13 @@ for (const engine of ['native', 'ngspice']) test(`${engine} longer settled FFT u
   if (engine === 'ngspice') {
     await expect(work.getByRole('button', { name: 'SPICE response', exact: true })).toHaveAttribute('aria-pressed', 'true');
     if (!await spectrum.getByLabel('FFT capture record length', { exact: true }).isVisible()) await spectrum.locator('summary').filter({ hasText: 'Finer resolution & settled capture' }).click();
-    await spectrum.getByLabel('FFT capture record length', { exact: true }).fill('.08');
+    await spectrum.getByLabel('FFT capture record length', { exact: true }).fill('.16');
     await spectrum.getByLabel('FFT capture settling time', { exact: true }).fill('.005');
     await spectrum.getByRole('button', { name: 'Capture longer FFT record', exact: true }).click();
-    await expect(spectrum).toHaveAttribute('data-fft-used', '131072', { timeout: 60000 });
-    expect(Number(await spectrum.getAttribute('data-bin-width'))).toBeCloseTo(12.5, 1);
+    await expect(spectrum).toHaveAttribute('data-fft-used', '262144', { timeout: 60000 });
+    expect(Number(await spectrum.getAttribute('data-bin-width'))).toBeCloseTo(6.25, 1);
     expect(Number(await spectrum.getAttribute('data-record-start'))).toBeGreaterThanOrEqual(.005 - 1e-7);
-    expect(Number(await spectrum.getAttribute('data-record-end'))).toBeCloseTo(.085, 4);
+    expect(Number(await spectrum.getAttribute('data-record-end'))).toBeCloseTo(.165, 4);
     await spectrum.getByRole('combobox', { name: 'Channel', exact: true }).selectOption({ label: 'V(out)' });
     await spectrum.getByRole('spinbutton', { name: 'Marker / Hz', exact: true }).fill('1000');
     await expect(spectrum.getByText(/^Marker:/)).toContainText(/-5\.48\d? dB/);
@@ -102,7 +102,7 @@ test('maximum-depth resolution capture measures a longer window and X zoom can l
   await spectrum.getByLabel('FFT capture record length', { exact: true }).fill('.04');
   await spectrum.getByLabel('FFT capture settling time', { exact: true }).fill('.005');
   await spectrum.getByRole('button', { name: 'Resolve spectrum with a longer capture', exact: true }).click();
-  await expect(spectrum).toHaveAttribute('data-fft-used', '131072', { timeout: 60000 });
+  await expect(spectrum).toHaveAttribute('data-fft-used', '262144', { timeout: 60000 });
   const spacing = Number(await spectrum.getAttribute('data-bin-width'));
   expect(spacing).toBeCloseTo(25, 1); expect(spacing).toBeLessThan(originalSpacing / 4);
   await spectrum.getByLabel('Spectrum frequency range', { exact: true }).selectOption('peak');

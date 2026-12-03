@@ -1,5 +1,30 @@
 import {test,expect} from '@playwright/test';
 
+test('signal clicks select the transition track without opening display options', async ({ page }) => {
+  await page.goto('/hdl/viewer/index.html');
+  const vcd = '$timescale 1 ns $end\n$scope module tb $end\n$var wire 1 ! fast $end\n$var wire 1 " slow $end\n$upscope $end\n$enddefinitions $end\n#0\n0!\n0"\n#5\n1!\n#10\n1"\n#12\n1"\n#20\n0!\n#30\n0"\n#40\n';
+  await page.evaluate(text => window.postMessage({ type: 'anacode-vcd', vcd: text }, location.origin), vcd);
+  const slow = page.getByRole('button', { name: 'Select signal: tb.slow', exact: true });
+  const fast = page.getByRole('button', { name: 'Select signal: tb.fast', exact: true });
+  const cursor = page.getByLabel('Waveform cursor time', { exact: true });
+  await slow.click();
+  await expect(slow).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(cursor).toHaveText('Cursor 0 ns');
+  await slow.press('Alt+ArrowRight');
+  await expect(cursor).toHaveText('Cursor 10 ns');
+  await page.getByRole('button', { name: 'Next signal transition', exact: true }).click();
+  await expect(cursor).toHaveText('Cursor 30 ns');
+  await page.getByRole('button', { name: 'Previous signal transition', exact: true }).click();
+  await expect(cursor).toHaveText('Cursor 10 ns');
+  await fast.click();
+  await expect(slow).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Next signal transition', exact: true }).click();
+  await expect(cursor).toHaveText('Cursor 20 ns');
+  await fast.click({ button: 'right' });
+  await expect(page.getByRole('menu', { name: 'Signal display: tb.fast' })).toBeVisible();
+});
+
 test('HDL time scrollbar, cursor navigation and area zoom use the real VCD time range',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/hdl/viewer/index.html');

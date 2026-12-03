@@ -4,6 +4,7 @@ const definitions = {
   ResistorElm: ['resistor', '1', '2'], CapacitorElm: ['capacitor', '1', '2'], InductorElm: ['inductor-compact', '1', '2'],
   DiodeElm: ['diode', 'A', 'K'], ZenerElm: ['zener-diode', 'A', 'K'], CurrentElm: ['current-source', '+', '-'],
   GroundElm: ['ground', '0'], OpAmpElm: ['opamp-wide', 'IN-', 'IN+', 'OUT'],
+  SwitchElm: ['ideal-switch', '1', '2'], AnalogSwitchElm: ['externally-controlled-switch', 'P', 'N', 'CTRL'],
   NTransistorElm: ['npn', 'B', 'C', 'E'], PTransistorElm: ['pnp', 'B', 'C', 'E'],
   NMosfetElm: ['nmos', 'G', 'S', 'D'], PMosfetElm: ['pmos', 'G', 'D', 'S'],
 };
@@ -13,14 +14,32 @@ export function analogSymbolDefinition(element) {
   if (['VoltageElm', 'DCVoltageElm', 'ACVoltageElm'].includes(type)) return [[0, 7].includes(element.getWaveform?.()) ? 'battery' : [2, 5].includes(element.getWaveform?.()) ? 'pulse-voltage-source' : 'voltage-source', '-', '+'];
   if (type === 'MosfetElm') return definitions[(element.getFlags() & 1) ? 'PMosfetElm' : 'NMosfetElm'];
   if (type === 'TransistorElm') return definitions[/\(pnp\)$/i.test(element.getInfo()[0] ?? '') ? 'PTransistorElm' : 'NTransistorElm'];
+  // Preserve CircuitJS's IEC marks and labels for specially configured SPSTs.
+  if (type === 'SwitchElm' && (element.getFlags() & 6) !== 0) return undefined;
   return definitions[type];
 }
-export function analogPrimitives(symbol) {
+const controlledSwitch = 'externally-controlled-switch';
+const isSwitch = (symbol) => symbol.id === 'ideal-switch' || symbol.id === controlledSwitch;
+
+export function analogPrimitives(symbol, closed = false) {
   // Presentation derivatives requested by the user; original catalog and pins stay intact.
   if (symbol.id === 'resistor') return [{kind:'path',data:'M 0 -20 L 0 -14 L -5 -11.5 L 5 -7 L -5 -2.5 L 5 2.5 L -5 7 L 5 11.5 L 0 14 L 0 20',style:{lineCap:'round',lineJoin:'round'}}];
   if (symbol.id === 'ground') return [{kind:'line',from:{x:0,y:-10},to:{x:0,y:0}},...[[10,0],[6,6],[2.5,12]].map(([half,y])=>({kind:'line',from:{x:-half,y},to:{x:half,y},style:{lineCap:'round'}}))];
   const variant = symbol.variants?.find((item) => item.id === symbol.defaultVariantId);
   const primitives = [...symbol.primitives.filter((primitive) => !variant?.hiddenPrimitiveParts?.includes(primitive.part)), ...(variant?.additionalPrimitives ?? [])];
+  if (closed && isSwitch(symbol)) {
+    // Connect the two existing catalog contacts when the native device closes.
+    const [first, second] = primitives.filter((primitive) => primitive.kind === 'circle');
+    const dx = second.center.x - first.center.x, dy = second.center.y - first.center.y;
+    const span = Math.hypot(dx, dy);
+    return primitives.map((primitive) => {
+      if (primitive.kind !== 'line' || primitive.from.x === primitive.to.x || primitive.from.y === primitive.to.y) return primitive;
+      return { ...primitive,
+        from: { x: first.center.x + first.radius * dx / span, y: first.center.y + first.radius * dy / span },
+        to: { x: second.center.x - second.radius * dx / span, y: second.center.y - second.radius * dy / span },
+      };
+    });
+  }
   // Requested presentation adaptation: align the two MOS gate bars to the
   // catalog's longer bar. Keep the audited source definitions, leads and arrow
   // unchanged; this derived presentation is not an unmodified upstream export.
@@ -39,7 +58,7 @@ export function analogPlacement(symbol, definition, element) {
   if (pins.some((pin) => !pin) || pins.length !== element.getPostCount()) return null;
   const posts = pins.map((_, index) => ({ x: element.getPostX(index), y: element.getPostY(index) }));
   const amplifier = symbol.id === 'opamp-wide';
-  const [a, b] = pins.length === 3 && !amplifier ? [1, 2] : [0, 1];
+  const [a, b] = pins.length === 3 && !amplifier && symbol.id !== controlledSwitch ? [1, 2] : [0, 1];
   if (pins.length === 1) {
     // Ground is an absolute reference, so its bars always face down the page.
     const c = 1, s = 0;
@@ -163,11 +182,20 @@ export async function createAnalogCanvasRenderer() {
       context.save();
       try {
         context.transform(...matrix);
-        analogPrimitives(symbol).forEach((primitive) => drawAnalogPrimitive(context, primitive, Math.hypot(matrix[0], matrix[1])));
+        const closed = isSwitch(symbol) && element.getInfo()[1] === 'closed';
+        analogPrimitives(symbol, closed).forEach((primitive) => drawAnalogPrimitive(context, primitive, Math.hypot(matrix[0], matrix[1])));
       } finally { context.restore(); }
       // Keep the time-axis indicator upright regardless of source rotation.
       if (symbol.id === 'voltage-source') {
         drawSourceWaveform(context, element.getWaveform?.(), {x:matrix[4],y:matrix[5]}, Math.hypot(matrix[0],matrix[1]));
+      }
+      if (symbol.id === controlledSwitch) {
+        const [first, second, control] = posts;
+        const horizontal = Math.abs(first.x - second.x) >= Math.abs(first.y - second.y);
+        context.font = '9px system-ui, sans-serif';
+        context.textAlign = horizontal ? 'left' : 'center';
+        context.textBaseline = 'middle';
+        context.fillText('CTRL', control.x + (horizontal ? 5 : 0), control.y + (horizontal ? 0 : 7));
       }
       return true;
     } finally { context.restore(); }

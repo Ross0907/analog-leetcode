@@ -5,6 +5,8 @@ test('HDL playground executes Icarus and renders actual VCD in the embedded view
   test.setTimeout(90_000);
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/hdl/playground');
+  await expect(page).toHaveURL(/\/hdl\/lab$/);
+  await expect(page.getByRole('heading',{name:'HDL Lab',exact:true})).toBeVisible();
   await expect(page.getByRole('textbox',{name:'Design source'})).toContainText('posedge clk');
   await page.getByRole('button',{name:'Run',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Finished',{timeout:30_000});
@@ -21,6 +23,25 @@ test('HDL playground executes Icarus and renders actual VCD in the embedded view
   await page.getByRole('button',{name:'Run',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Finished',{timeout:30_000});
   await expect(viewer.locator('canvas').first()).toBeVisible({timeout:25_000});
+});
+
+test('HDL Lab is discoverable and each example preserves its own working draft', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'HDL Lab', exact: true }).click();
+  const examples = page.getByRole('navigation', { name: 'HDL lab examples' });
+  const design = page.getByRole('textbox', { name: 'Design source', exact: true });
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Submit', exact: true })).toHaveCount(0);
+  const draft = (await design.innerText()).trimEnd() + '\n// saved counter draft';
+  await design.fill(draft);
+  await examples.getByRole('link', { name: 'Blank design', exact: true }).click();
+  await expect(examples.getByRole('link', { name: 'Blank design', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(design).toContainText('assign out = clk');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Finished', { timeout: 30_000 });
+  await expect(page.frameLocator('iframe[title="VCDrom logic waveform viewer"]').locator('canvas').first()).toBeVisible();
+  await examples.getByRole('link', { name: 'Counter', exact: true }).click();
+  await expect(design).toContainText('// saved counter draft');
 });
 
 test('HDL checks distinguish wrong logic, fixed logic, syntax errors, and persist a draft',async({page})=>{
@@ -201,7 +222,7 @@ test('HDL fills the window with three code/results layouts and bounded waveform 
   await page.setViewportSize({width:390,height:844});
   await expect(page.getByRole('button',{name:'Description',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Description',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Your digital design playground'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Counter',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Hide description',exact:true}).click();
   await expect(results).toBeVisible();
   await viewer.getByRole('button',{name:/Shortcuts/}).click();

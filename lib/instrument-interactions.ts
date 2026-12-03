@@ -1,4 +1,4 @@
-import { inspectFftSampling } from './fft-sampling';
+import { inspectFftSampling, MAX_FFT_LENGTH } from './fft-sampling';
 export type PlotPoint = { x: number; y: number };
 export type PlotBounds = { minimum: number; maximum: number };
 export type PlotRectangle = { left: number; top: number; width: number; height: number };
@@ -18,7 +18,7 @@ export function stackedTraceOffsets(traces: readonly { id: string; minimum: numb
   return Object.fromEntries(valid.map((trace, index) => [trace.id, ((valid.length - 1) / 2 - index) * span * 1.35 - (trace.minimum + trace.maximum) / 2]));
 }
 
-export function availableFftLength(time: readonly number[], maximum = 131072) {
+export function availableFftLength(time: readonly number[], maximum = MAX_FFT_LENGTH) {
   return Math.min(2 ** Math.floor(Math.log2(Math.max(1, maximum))), inspectFftSampling(time).supportedLength);
 }
 

@@ -75,8 +75,17 @@ function attach({container,deso,cm}){
     listen(divider,'keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();event.stopPropagation();const [min,max]=divider===paneDivider?columnBounds():[Math.min(64,pstate.sidebarWidth*.35),pstate.sidebarWidth-Math.min(64,pstate.sidebarWidth*.35)];const current=divider===paneDivider?pstate.sidebarWidth:pstate.sidebarWidth*nameFraction;resizeColumn(divider,event.key==='Home'?min:event.key==='End'?max:current+(event.key==='ArrowLeft'?-1:1)*(event.shiftKey?40:10));render();saveColumns();});
   }
   function closeMenu(){menu?.remove();menu=null;}
+  function selectLane(lane){
+    if(lane===selected)return;
+    selected=lane;
+    for(const row of rowSpace.children){
+      const current=row.dataset.signal===lane.path;
+      row.toggleAttribute('data-selected',current);
+      row.querySelector('button').setAttribute('aria-pressed',String(current));
+    }
+  }
   function openMenu(lane,x,y){
-    closeMenu();selected=lane;menu=element('div','signal-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','Signal display: '+lane.path);
+    closeMenu();selectLane(lane);menu=element('div','signal-menu');menu.setAttribute('role','menu');menu.setAttribute('aria-label','Signal display: '+lane.path);
     menu.append(element('strong','',lane.path),element('span','menu-caption','Radix'));
     const labels={binary:'Binary',hex:'Hexadecimal',octal:'Octal',unsigned:'Unsigned decimal',signed:'Signed decimal',ascii:'ASCII'};
     function option(label,checked,action){const button=element('button','',label);button.type='button';button.setAttribute('role','menuitemradio');button.setAttribute('aria-checked',String(checked));listen(button,'click',()=>{action();closeMenu();render();host.focus();});menu.append(button);}
@@ -93,13 +102,14 @@ function attach({container,deso,cm}){
     rowSpace.style.height=lanes.length*pstate.yStep+'px';
     for(let index=start;index<end;index++){
       const lane=lanes[index],row=element('div','signal-row');row.style.top=index*pstate.yStep+'px';row.dataset.signal=lane.path;row.dataset.radix=lane.format.anacodeRadix;row.dataset.visualization=lane.anacodeAnalog||'digital';row.setAttribute('role','row');
-      if(lane===selected)row.dataset.selected='true';
-      const name=element('button','signal-name',lane.path);name.type='button';name.title=lane.path+' · '+lane.width+' bit'+(lane.width===1?'':'s')+' · signal options';name.setAttribute('aria-label','Signal options: '+lane.path);name.setAttribute('aria-haspopup','menu');
+      if(lane===selected)row.setAttribute('data-selected','');
+      const name=element('button','signal-name',lane.path);name.type='button';name.title=lane.path+' · '+lane.width+' bit'+(lane.width===1?'':'s')+' · Select for cursor navigation · Right-click for display options';name.setAttribute('aria-label','Select signal: '+lane.path);name.setAttribute('aria-pressed',String(lane===selected));
       const cell=element('output','signal-value',value(lane));cell.title=cell.textContent;cell.setAttribute('aria-label','Value of '+lane.path);
       row.append(name,cell);fragment.append(row);
       // These short-lived row listeners are reclaimed with the virtual rows.
       const show=event=>{event.preventDefault();event.stopPropagation();const box=row.getBoundingClientRect();openMenu(lane,event.clientX||box.left,event.clientY||box.bottom);};
-      name.addEventListener('click',show);row.addEventListener('contextmenu',show);
+      row.addEventListener('click',()=>{closeMenu();selectLane(lane);});
+      row.addEventListener('contextmenu',show);
       row.addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')show(event);});
     }
     rowSpace.replaceChildren(fragment);
@@ -185,10 +195,15 @@ function attach({container,deso,cm}){
   function moveCursor(time){if(locked)return;cursorTime=clamp(time,0,deso.time);const x=cursorTime*pstate.xScale+pstate.xOffset;if(x<pstate.sidebarWidth||x>pstate.width)centerCursor();else{drawCursor();updateValues();}}
   function transition(direction){
     if(locked)return;
-    const lane=selected??lanes[0],wave=deso.chango[lane?.ref]?.wave;if(!wave?.length)return;
+    const lane=selected??lanes[0],chang=deso.chango[lane?.ref],wave=chang?.wave;if(!wave?.length)return;
     let low=0,high=wave.length;while(low<high){const middle=(low+high)>>>1;if(wave[middle][0]<=cursorTime)low=middle+1;else high=middle;}
     let index=direction>0?low:low-1;if(direction<0&&wave[index]?.[0]===cursorTime)index--;
-    if(index>=0&&index<wave.length)moveCursor(wave[index][0]);
+    for(;index>=0&&index<wave.length;index+=direction){
+      if(index===0){moveCursor(wave[index][0]);return;}
+      const [value,mask]=vectorSample(chang,wave[index]);
+      const [previousValue,previousMask]=vectorSample(chang,wave[index-1]);
+      if(value!==previousValue||mask!==previousMask){moveCursor(wave[index][0]);return;}
+    }
   }
   function setAreaMode(enabled){areaMode=enabled&&!locked;if(areaDrag&&host.hasPointerCapture(areaDrag.pointerId))host.releasePointerCapture(areaDrag.pointerId);areaDrag=null;selection.hidden=true;areaButton.setAttribute('aria-pressed',String(areaMode));host.dataset.zoomArea=String(areaMode);if(areaMode)host.focus();}
   function plotX(event){return clamp(event.clientX-host.getBoundingClientRect().left,pstate.sidebarWidth,pstate.width);}
@@ -205,6 +220,7 @@ function attach({container,deso,cm}){
   listen(host,'keydown',event=>{
     if(event.key==='Escape'){closeMenu();setAreaMode(false);return;}
     if(locked&&!event.target.closest('button,input,.signal-pane')&&event.key!=='Tab'){event.preventDefault();event.stopImmediatePropagation();return;}
+    if(event.altKey&&['ArrowLeft','ArrowRight'].includes(event.key)&&event.target.closest('.signal-name')){event.preventDefault();event.stopImmediatePropagation();transition(event.key==='ArrowLeft'?-1:1);return;}
     if(event.target.closest('button,input,.signal-pane')||event.ctrlKey||event.metaKey)return;
     const settings=preferences(), custom=event.altKey?null:({[settings.fitKey||'f']:fit,[settings.areaKey||'z']:()=>setAreaMode(!areaMode),[settings.centerKey||'c']:centerCursor})[event.key.toLowerCase()];
     if(custom){event.preventDefault();event.stopImmediatePropagation();custom();return;}
