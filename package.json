@@ -23,6 +23,7 @@
     "@codemirror/legacy-modes": "6.5.5",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
+    "@lezer/highlight": "1.2.5",
     "@spice-ts/core": "0.4.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
