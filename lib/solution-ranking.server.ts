@@ -58,13 +58,21 @@ type BoardRow = {
   mine: number | null;
   better: number;
   tied: number;
+  comparison_better?: number;
+  comparison_tied?: number;
   leaders: string;
   buckets: string;
 };
 
-export async function readSolutionRanking(db: Database, slug: string, metric: RankingMetric, userId: string | null): Promise<SolutionRankingResponse> {
+export async function readSolutionRanking(db: Database, slug: string, metric: RankingMetric, userId: string | null, value?: number): Promise<SolutionRankingResponse> {
   const graderVersion = solutionRankingGraderVersion(slug);
   if (!graderVersion) throw new Error("Ranked grader version is missing.");
+
+  const roundedValue = value === undefined ? null : Number(value.toFixed(metric.decimals));
+  const comparisonOrder = roundedValue === null ? null : metric.direction === "lower" ? roundedValue : -roundedValue;
+  const comparisonColumns = comparisonOrder === null ? sql`` : sql`,
+      (SELECT COUNT(*) FROM population WHERE user_id IS NOT ${userId} AND sort_value < ${comparisonOrder}) AS comparison_better,
+      (SELECT COUNT(*) FROM population WHERE user_id IS NOT ${userId} AND sort_value = ${comparisonOrder}) AS comparison_tied`;
 
   // Use one snapshot so a concurrently updated best cannot skew the chart,
   // leaderboard or personal placement. Only bounded rows leave the database.
@@ -93,7 +101,7 @@ export async function readSolutionRanking(db: Database, slug: string, metric: Ra
     )
     SELECT total, low, high, bucket_count, mine,
       (SELECT COUNT(*) FROM population WHERE sort_value < stats.my_order) AS better,
-      (SELECT COUNT(*) FROM population WHERE sort_value = stats.my_order) AS tied,
+      (SELECT COUNT(*) FROM population WHERE sort_value = stats.my_order) AS tied${comparisonColumns},
       (SELECT json_group_array(json_object('userId', user_id, 'value', value)) FROM top_solutions) AS leaders,
       (SELECT json_group_array(json_object('bucket', bucket, 'count', frequency)) FROM histogram) AS buckets
     FROM stats
@@ -119,6 +127,9 @@ export async function readSolutionRanking(db: Database, slug: string, metric: Ra
     upper: index + 1 === bucketCount ? high : low + (high - low) * (index + 1) / bucketCount,
     count: counts.get(index) ?? 0,
   }));
+  const others = total - Number(mine !== null);
+  const comparisonBetter = board.comparison_better ?? 0;
+  const comparisonTied = board.comparison_tied ?? 0;
   return {
     metric, total, entries, histogram,
     personalBest: mine === null ? null : {
@@ -127,6 +138,14 @@ export async function readSolutionRanking(db: Database, slug: string, metric: Ra
       percentile: total < 2 ? null : 100 * (total - better - tied) / (total - 1),
       tied,
     },
+    ...(comparisonOrder !== null && {
+      comparison: {
+        rank: comparisonBetter + 1,
+        percentile: others ? 100 * (others - comparisonBetter - comparisonTied) / others : null,
+        tied: comparisonTied,
+        others,
+      },
+    }),
   };
 }
 

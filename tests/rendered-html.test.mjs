@@ -244,6 +244,10 @@ test("the auth proxy refreshes an expired session for the current page and brows
   assert.equal(board.personalBest.value, improved.ranking.power);
   assert.equal(await DB.prepare("SELECT COUNT(*) AS total FROM ranked_solution_bests WHERE user_id = ?").bind(user.id).first("total"), 3);
 
+  const compared = await accountApp.fetch(`${rankingUrl}&value=${worse.ranking.power}`, { headers: gradeRequest.headers });
+  assert.equal(compared.status, 200);
+  assert.deepEqual(await compared.json(), { ...board, comparison: { rank: 1, percentile: null, tied: 0, others: 0 } });
+
   const publicBoard = await (await accountApp.fetch(rankingUrl)).json();
   assert.equal(publicBoard.personalBest, null);
   assert.deepEqual(publicBoard.entries, board.entries.map(entry => ({ ...entry, isYou: false })));
@@ -375,6 +379,10 @@ test("public solution distributions use one personal best, tied places and the c
   assert.equal(emptyBoard.total, 0);
   assert.deepEqual(emptyBoard.entries, []);
   assert.deepEqual(emptyBoard.histogram, []);
+  assert.equal(emptyBoard.comparison, undefined);
+  for (const invalid of ["", "Infinity", "1e999", "0x20", "1 kΩ"]) {
+    assert.equal((await app.fetch(`${rankingUrl}?value=${encodeURIComponent(invalid)}`)).status, 400);
+  }
   assert.equal((await app.fetch(`${rankingUrl}?metric=absent`)).status, 404);
   assert.equal((await app.fetch("https://anacode.example/api/solution-rankings/rc-high-pass")).status, 404);
 
@@ -394,6 +402,8 @@ test("public solution distributions use one personal best, tied places and the c
         .bind(submissionId, userId, version, grader, submissionId),
       DB.prepare("INSERT INTO ranked_solution_bests (problem_slug, problem_version, ranking_version, grader_version, metric_id, user_id, submission_id, value, sort_value) VALUES ('precision-voltage-divider', ?, 1, ?, 'power', ?, ?, ?, ?)")
         .bind(version, grader, userId, submissionId, power, power),
+      DB.prepare("INSERT INTO ranked_solution_bests (problem_slug, problem_version, ranking_version, grader_version, metric_id, user_id, submission_id, value, sort_value) VALUES ('precision-voltage-divider', ?, 1, ?, 'margin', ?, ?, ?, ?)")
+        .bind(version, grader, userId, submissionId, power, -power),
     ];
   }));
 
@@ -410,4 +420,11 @@ test("public solution distributions use one personal best, tied places and the c
   assert.equal(board.histogram[0].count, 2);
   assert.equal(board.histogram.at(-1).upper, 0.7);
   assert.equal(board.histogram.at(-1).count, 1);
+
+  const tiedResponse = await app.fetch(`${rankingUrl}?value=0.20000001`);
+  assert.equal(tiedResponse.status, 200);
+  assert.deepEqual(await tiedResponse.json(), { ...board, comparison: { rank: 1, percentile: 100 / 3, tied: 2, others: 3 } });
+  const compared = await app.fetch(`${rankingUrl}?metric=margin&value=0.2`);
+  assert.equal(compared.status, 200);
+  assert.deepEqual((await compared.json()).comparison, { rank: 2, percentile: 0, tied: 2, others: 3 });
 });

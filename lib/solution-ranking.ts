@@ -20,6 +20,8 @@ export type SolutionRankingResponse = {
   entries: { rank: number; alias: string; value: number; isYou: boolean }[];
   histogram: { lower: number; upper: number; count: number }[];
   personalBest: { rank: number; value: number; percentile: number | null; tied: number } | null;
+  /** Projected placement alongside the other designers, excluding the viewer's best. */
+  comparison?: { rank: number; percentile: number | null; tied: number; others: number };
 };
 
 const components: RankingMetric = {
