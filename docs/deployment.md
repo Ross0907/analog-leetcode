@@ -44,7 +44,7 @@ If an existing Worker uses only `SUPABASE_ANON_KEY`, copy the same public `anon`
 
 ## Initialize and update D1
 
-Create/select the database in the same Cloudflare account and set its ID and name as the repository variables above. Before the first public launch, apply the checked-in SQL migrations in `drizzle/` in order. They create the account and progress tables, grading results, shared rate limits, and the contribution queue. On an existing database, compare its schema against its migration history before applying pending migrations.
+Create/select the database in the same Cloudflare account and set its ID and name as the repository variables above. Before the first public launch, apply the checked-in SQL migrations in `drizzle/` in order. They create the account and progress tables, grading results, shared rate limits, the contribution queue, and per-problem personal bests. On an existing database, compare its schema against its migration history before applying pending migrations.
 
 To apply pending migrations with the generated Pages configuration, use the database name configured for production.
 
@@ -53,7 +53,9 @@ npx wrangler d1 migrations list YOUR_D1_DATABASE --remote --config out/pages/wra
 npx wrangler d1 migrations apply YOUR_D1_DATABASE --remote --config out/pages/wrangler.json
 ```
 
-The deployment workflow does **not** run remote database migrations or reset databases. Its generated binding points to the selected existing database. Missing tables will prevent durable grading, saved progress, or contributions even when the Worker code deploys successfully. Complete Supabase email, redirect URL and SMTP setup using [the account guide](supabase.md), then verify signup, email confirmation, sign-in, recovery, sign-out and persisted grading on the real site.
+The deployment workflow does **not** run remote database migrations or reset databases. Its generated binding points to the selected existing database. Apply the rankings migration before publishing the release that writes accepted results and rank measurements in the same batch. Complete Supabase email, redirect URL and SMTP setup using [the account guide](supabase.md), then verify signup, email confirmation, sign-in, recovery, sign-out and persisted grading on the real site.
+
+Public solution rankings use the best server-verified result per signed-in designer, problem, and metric. Each board compares values from the same grader and ranking version. It displays pseudonyms, placements, and distributions. The submitted circuit and account identity stay in the private profile data.
 
 ### Review submitted questions and solutions
 

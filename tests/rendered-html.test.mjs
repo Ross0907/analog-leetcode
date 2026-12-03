@@ -207,6 +207,46 @@ test("the auth proxy refreshes an expired session for the current page and brows
   assert.deepEqual(await repeat.json(), { ...saved, replayed: true });
   assert.equal(await DB.prepare("SELECT attempt_count FROM user_problem_progress WHERE user_id = ? AND problem_slug = ?")
     .bind(user.id, "precision-voltage-divider").first("attempt_count"), 1);
+
+  const rankingUrl = "https://anacode.example/api/solution-rankings/precision-voltage-divider?metric=power";
+  const originalBoard = await accountApp.fetch(rankingUrl, { headers: gradeRequest.headers });
+  assert.equal(originalBoard.status, 200);
+  assert.match(originalBoard.headers.get("cache-control"), /private.*no-store/);
+  let board = await originalBoard.json();
+  assert.equal(board.total, 1);
+  assert.deepEqual(board.personalBest, { rank: 1, value: saved.ranking.power, percentile: null, tied: 1 });
+  assert.deepEqual(board.histogram, [{ lower: saved.ranking.power, upper: saved.ranking.power, count: 1 }]);
+  assert.equal(board.entries[0].isYou, true);
+  assert.match(board.entries[0].alias, /^Builder [0-9a-f]{10}$/);
+  assert.doesNotMatch(JSON.stringify(board), /proxy-test|b375cc7e|e5cfaf65|circuitDocument/);
+
+  async function resubmitDivider(resistance) {
+    const input = JSON.parse(gradeRequest.body);
+    input.idempotencyKey = crypto.randomUUID();
+    for (const component of input.circuitDocument.components) {
+      if (component.kind === "resistor") component.parameters.resistanceOhm = resistance;
+    }
+    const result = await accountApp.fetch("https://anacode.example/api/grade", { ...gradeRequest, body: JSON.stringify(input) });
+    assert.equal(result.status, 200);
+    return result.json();
+  }
+  const improved = await resubmitDivider(20_000);
+  assert.equal(improved.passed, true);
+  assert.ok(improved.ranking.power < saved.ranking.power);
+  const worse = await resubmitDivider(4_700);
+  assert.equal(worse.passed, true);
+  assert.ok(worse.ranking.power > improved.ranking.power);
+  const rejected = await resubmitDivider(1_000);
+  assert.equal(rejected.passed, false);
+  assert.equal(rejected.ranking, undefined);
+  board = await (await accountApp.fetch(rankingUrl, { headers: gradeRequest.headers })).json();
+  assert.equal(board.total, 1);
+  assert.equal(board.personalBest.value, improved.ranking.power);
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS total FROM ranked_solution_bests WHERE user_id = ?").bind(user.id).first("total"), 3);
+
+  const publicBoard = await (await accountApp.fetch(rankingUrl)).json();
+  assert.equal(publicBoard.personalBest, null);
+  assert.deepEqual(publicBoard.entries, board.entries.map(entry => ({ ...entry, isYou: false })));
 });
 
 test("grades a constrained anonymous practice submission", async () => {
@@ -325,4 +365,49 @@ test("community contributions reject cross-origin and overlong requests and shar
   const blocked = responses.find((response) => response.status === 429);
   assert.ok(blocked);
   assert.match(blocked.headers.get("retry-after") ?? "", /^\d+$/);
+});
+
+test("public solution distributions use one personal best, tied places and the current grading version", async () => {
+  const rankingUrl = "https://anacode.example/api/solution-rankings/precision-voltage-divider";
+  const empty = await app.fetch(rankingUrl);
+  assert.equal(empty.status, 200);
+  const emptyBoard = await empty.json();
+  assert.equal(emptyBoard.total, 0);
+  assert.deepEqual(emptyBoard.entries, []);
+  assert.deepEqual(emptyBoard.histogram, []);
+  assert.equal((await app.fetch(`${rankingUrl}?metric=absent`)).status, 404);
+  assert.equal((await app.fetch("https://anacode.example/api/solution-rankings/rc-high-pass")).status, 404);
+
+  const { DB } = await app.getWorker().getEnv();
+  const boardFixtures = [
+    { userId: "fixture-ranked-a", power: 0.2, version: 1, grader: "divider-fixed-topology-v2.0.0" },
+    { userId: "fixture-ranked-b", power: 0.2, version: 1, grader: "divider-fixed-topology-v2.0.0" },
+    { userId: "fixture-ranked-c", power: 0.7, version: 1, grader: "divider-fixed-topology-v2.0.0" },
+    { userId: "fixture-previous-grader", power: 0.1, version: 1, grader: "divider-fixed-topology-v1.0.0" },
+    { userId: "fixture-newer-problem", power: 0.3, version: 2, grader: "divider-fixed-topology-v2.0.0" },
+  ];
+  await DB.batch(boardFixtures.flatMap(({ userId, power, version, grader }) => {
+    const submissionId = `${userId}-submission`;
+    return [
+      DB.prepare("INSERT INTO users (id, email, display_name) VALUES (?, ?, ?)").bind(userId, `${userId}@private.example`, "Private name"),
+      DB.prepare("INSERT INTO submissions (id, user_id, problem_slug, problem_version, status, solution_json, score, runtime_ms, grader_version, idempotency_key) VALUES (?, ?, 'precision-voltage-divider', ?, 'accepted', '{}', 100, 0, ?, ?)")
+        .bind(submissionId, userId, version, grader, submissionId),
+      DB.prepare("INSERT INTO ranked_solution_bests (problem_slug, problem_version, ranking_version, grader_version, metric_id, user_id, submission_id, value, sort_value) VALUES ('precision-voltage-divider', ?, 1, ?, 'power', ?, ?, ?, ?)")
+        .bind(version, grader, userId, submissionId, power, power),
+    ];
+  }));
+
+  const current = await app.fetch(rankingUrl, { headers: { "x-user-id": "fixture-ranked-a" } });
+  assert.equal(current.status, 200);
+  const board = await current.json();
+  assert.equal(board.total, 3);
+  assert.deepEqual(board.entries.map(({ rank, value }) => [rank, value]), [[1, 0.2], [1, 0.2], [3, 0.7]]);
+  assert.equal(board.personalBest, null);
+  assert.equal(board.entries.some(entry => entry.isYou), false);
+  assert.doesNotMatch(JSON.stringify(board), /Private name|private\.example|fixture-ranked/);
+  assert.equal(board.histogram.reduce((count, bucket) => count + bucket.count, 0), board.total);
+  assert.equal(board.histogram[0].lower, 0.2);
+  assert.equal(board.histogram[0].count, 2);
+  assert.equal(board.histogram.at(-1).upper, 0.7);
+  assert.equal(board.histogram.at(-1).count, 1);
 });

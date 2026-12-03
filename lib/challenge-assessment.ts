@@ -6,7 +6,7 @@ export function challengeAssessment({ judge, solution, designChecks }: Assessmen
   if (judge) return {
     label: "Auto-graded",
     heading: "Automated checks available",
-    instructions: "Submit your circuit to test its connections, component values, and design requirements. Sign in to save graded progress.",
+    instructions: "Submit your circuit to test its connections, component values, and design requirements. Signed-in passes can appear in the public rankings under an alias.",
   };
   if (solution) return {
     label: "Answer check",

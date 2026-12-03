@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Check, Clock3, Cpu, FileCode2, Play, RotateCcw, Send, ShieldCheck, X } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Check, Clock3, Cpu, FileCode2, Play, RotateCcw, Send, ShieldCheck, Trophy, X } from "lucide-react";
 import type { JudgeKind } from "../../lib/challenges";
 import type { CircuitDocument } from "../../lib/circuit-document";
 import { formatEngineering } from "../../lib/engineering";
+import { formatRankingValue, solutionRankingMetrics, type RankingValues } from "../../lib/solution-ranking";
 import {
   SIMULATOR_RUN_TIMEOUT_MS,
   SIMULATOR_WORKER_INITIALIZATION_TIMEOUT_MS,
@@ -25,6 +27,7 @@ type GradeResponse = {
   graderVersion: string;
   persisted: boolean;
   authenticated: boolean;
+  ranking?: RankingValues;
 };
 
 type GradeFeedback =
@@ -413,6 +416,9 @@ export function SimulationConsole({
         throw new Error(payload?.error || "AnaCode could not confirm the submission. Try again.");
       }
       if ((payload.persisted || !payload.authenticated) && retrySubmissionRef.current === attempt) retrySubmissionRef.current = null;
+      if (payload.passed && payload.persisted && payload.ranking) {
+        window.dispatchEvent(new CustomEvent("anacode-rankings-changed", { detail: challengeSlug }));
+      }
       if (submissionSequenceRef.current === submissionSequence) setGrade({ kind: "result", result: payload });
     } catch (error) {
       if (submissionSequenceRef.current === submissionSequence) setGrade({
@@ -430,6 +436,10 @@ export function SimulationConsole({
     </button>
   ) : null;
   const result = grade?.kind === "result" ? grade.result : null;
+  const rankingMeasurements = result?.passed && result.ranking && challengeSlug ? solutionRankingMetrics(challengeSlug).flatMap(metric => {
+    const value = result.ranking?.[metric.id];
+    return typeof value === "number" ? [`${metric.label} ${formatRankingValue(value, metric)}`] : [];
+  }) : [];
   const gradeCard = result ? (
     <div className={result.passed ? "grade-card passed" : "grade-card failed"} aria-live={gradePlacement?.feedback ? undefined : "polite"}>
       <div className="grade-mark">{result.passed ? <Check size={24} /> : <X size={24} />}</div>
@@ -437,6 +447,12 @@ export function SimulationConsole({
         <span>{result.passed ? "Fixed-topology check passed" : "Fixed-topology check failed"}</span>
         <strong>{result.summary}</strong>
         <small>{result.persisted ? "Saved to your profile." : result.authenticated ? "Grade received. Submit again to retry saving." : "Guest result. Sign in before submitting to save your attempts."}</small>
+        {rankingMeasurements.length > 0 && challengeSlug && <>
+          <small aria-label="Ranking measurements">{rankingMeasurements.join(" · ")}</small>
+          <Link className="grade-ranking-link" href={`/leaderboard?problem=${encodeURIComponent(challengeSlug)}`}>
+            <Trophy size={13} aria-hidden="true" /> Compare solution rankings
+          </Link>
+        </>}
       </div>
       <div className="grade-diagnostics">
         {result.diagnostics.map((diagnostic) => (

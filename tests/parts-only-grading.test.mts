@@ -24,7 +24,9 @@ test("parts-only tasks reject disconnected parts and accept actual correct wirin
       components: [...original.components, { id: "local-ground", reference: "GND2", kind: "ground", parameters: {}, position: { x: 340, y: 220 }, rotation: 0 }],
       wires: original.wires.map((wire) => wire.id === "w3" ? { ...wire, to: pin("local-ground", "gnd") } : wire),
     };
-    assert.equal(grade(slug, localGrounds).passed, true, `${slug} must join local ground symbols electrically`);
+    const result = grade(slug, localGrounds);
+    assert.equal(result.passed, true, `${slug} must join local ground symbols electrically`);
+    assert.deepEqual(result.ranking, grade(blueprint, original).ranking, "extra ground symbols do not increase the ranked part count");
     const shorted = { ...localGrounds, wires: [...localGrounds.wires, { id: "bad-ground", from: pin("r1", "b"), to: pin("local-ground", "gnd"), waypoints: [] }] };
     assert.equal(grade(slug, shorted).passed, false, "a ground placed on the output must still short the circuit");
   }

@@ -12,6 +12,7 @@ import {
 } from "../../../lib/grade-rate-limit.server";
 import { readJsonWriteBody, validateJsonWriteRequest, writeJsonResponse as json } from "../../../lib/json-write-request.server";
 import { gradeRequestSchema, gradeResultSchema, gradeSolution, type GradeResult } from "../../../lib/grader.server";
+import { rankAcceptedSolution } from "../../../lib/solution-ranking.server";
 
 const MAX_BODY_BYTES = 8_192;
 const MAX_RATE_BUCKETS = 4_096;
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
         if (!sameSubmission(existing, parsed.data.problemSlug, parsed.data.problemVersion, solutionJson)) {
           return json({ error: "That idempotency key already belongs to a different submission." }, 409);
         }
-        return json({ ...storedGrade(existing.resultJson, result), authenticated: true, persisted: true, replayed: true }, 200);
+        return json({ ...await replayGrade(db, existing, result, user.userId), authenticated: true, persisted: true, replayed: true }, 200);
       }
 
       const userWrite = db.insert(users).values({
@@ -58,8 +59,9 @@ export async function POST(request: Request) {
         set: { email: user.email, displayName: user.displayName.slice(0, 120), lastSeenAt: sql`CURRENT_TIMESTAMP` },
       });
 
+      const submissionId = crypto.randomUUID();
       const submissionWrite = db.insert(submissions).values({
-        id: crypto.randomUUID(),
+        id: submissionId,
         userId: user.userId,
         problemSlug: parsed.data.problemSlug,
         problemVersion: parsed.data.problemVersion,
@@ -88,21 +90,29 @@ export async function POST(request: Request) {
         },
       });
 
-      // D1 batches are transactional. Submission and aggregate progress either
-      // commit together or neither is applied.
-      await db.batch([userWrite, submissionWrite, progressWrite]);
+      const rankingWrite = rankAcceptedSolution(db, {
+        slug: parsed.data.problemSlug,
+        problemVersion: parsed.data.problemVersion,
+        userId: user.userId,
+        submissionId,
+        grade: result,
+      });
+      // Keep the grade, progress, and verified personal bests in one D1 transaction.
+      if (rankingWrite) await db.batch([userWrite, submissionWrite, progressWrite, rankingWrite]);
+      else await db.batch([userWrite, submissionWrite, progressWrite]);
       persisted = true;
     } catch (error) {
       // A concurrent retry can win the unique idempotency-key race. Replay it
       // when it is the same request; never increment progress twice.
       try {
         const { getDb } = await import("../../../db");
-        const raced = await findExistingSubmission(getDb(), user.userId, parsed.data.idempotencyKey);
+        const db = getDb();
+        const raced = await findExistingSubmission(db, user.userId, parsed.data.idempotencyKey);
         if (raced) {
           if (!sameSubmission(raced, parsed.data.problemSlug, parsed.data.problemVersion, solutionJson)) {
             return json({ error: "That idempotency key already belongs to a different submission." }, 409);
           }
-          return json({ ...storedGrade(raced.resultJson, result), authenticated: true, persisted: true, replayed: true }, 200);
+          return json({ ...await replayGrade(db, raced, result, user.userId), authenticated: true, persisted: true, replayed: true }, 200);
         }
       } catch {
         // Fall through to a non-persisted practice result. Do not log user data.
@@ -188,8 +198,11 @@ type GradeDatabase = ReturnType<typeof import("../../../db")["getDb"]>;
 
 async function findExistingSubmission(db: GradeDatabase, userId: string, idempotencyKey: string) {
   return (await db.select({
+    id: submissions.id,
     problemSlug: submissions.problemSlug,
     problemVersion: submissions.problemVersion,
+    status: submissions.status,
+    graderVersion: submissions.graderVersion,
     solutionJson: submissions.solutionJson,
     resultJson: submissions.resultJson,
   }).from(submissions).where(and(
@@ -215,5 +228,29 @@ function storedGrade(resultJson: string, fallback: GradeResult): GradeResult {
     return parsed.success ? parsed.data : fallback;
   } catch {
     return fallback;
+  }
+}
+
+async function replayGrade(db: GradeDatabase, existing: NonNullable<Awaited<ReturnType<typeof findExistingSubmission>>>, current: GradeResult, userId: string) {
+  const previous = storedGrade(existing.resultJson, current);
+  // An exact retry can add ranking metrics to an older accepted row under the
+  // same grader version without creating another attempt.
+  if (previous.ranking || !current.ranking || !previous.passed || !current.passed ||
+      existing.status !== "accepted" || existing.graderVersion !== current.graderVersion) return previous;
+  const updated = { ...previous, ranking: current.ranking };
+  const rankingWrite = rankAcceptedSolution(db, {
+    slug: existing.problemSlug,
+    problemVersion: existing.problemVersion,
+    userId,
+    submissionId: existing.id,
+    grade: updated,
+  });
+  if (!rankingWrite) return previous;
+  try {
+    await db.batch([db.update(submissions).set({ resultJson: JSON.stringify(updated) }).where(eq(submissions.id, existing.id)), rankingWrite]);
+    return updated;
+  } catch (error) {
+    console.error("solution ranking replay unavailable", error instanceof Error ? error.name : "UnknownError");
+    return previous;
   }
 }

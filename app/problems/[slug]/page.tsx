@@ -4,12 +4,14 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, CircleGauge, FlaskConical, ListChecks, Waves } from "lucide-react";
 import { challenges, getChallenge } from "../../../lib/challenges";
 import { challengeAssessment } from "../../../lib/challenge-assessment";
+import { solutionRankingMetrics } from "../../../lib/solution-ranking";
 import { BrandMark } from "../../components/brand-mark";
 import { ChallengeWorkbench } from "../../components/challenge-workbench";
 import { ChallengeSplitWorkspace } from "../../components/challenge-split-workspace";
 import { ThemeToggle } from "../../components/theme-toggle";
 import { PracticeAnswer } from "../../components/practice-answer";
 import { ConverterBlockDiagram } from "../../components/converter-block-diagram";
+import { SolutionRankings } from "../../components/solution-rankings";
 
 export function generateStaticParams() {
   return challenges.map((challenge) => ({ slug: challenge.slug }));
@@ -28,6 +30,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
   const previous = challenges.find((item) => item.id === challenge.id - 1);
   const next = challenges.find((item) => item.id === challenge.id + 1);
   const assessment = challengeAssessment(challenge);
+  const rankingMetrics = solutionRankingMetrics(challenge.slug);
 
   return (
     <main className="challenge-page">
@@ -67,7 +70,12 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
             <p className="problem-summary">{challenge.summary}</p>
             <div className="judge-note">
               <ListChecks size={18} aria-hidden="true" />
-              <div><strong>{assessment.heading}</strong><p>{assessment.instructions}</p>{challenge.solution && <a href="#submit-answer">Go to answer</a>}</div>
+              <div>
+                <strong>{assessment.heading}</strong>
+                <p>{assessment.instructions}</p>
+                {challenge.solution && <a href="#submit-answer">Go to answer</a>}
+                {rankingMetrics.length > 0 && <a href="#solution-rankings">View solution rankings</a>}
+              </div>
             </div>
 
             <div className="brief-section">
@@ -96,6 +104,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
             </div>
 
             {challenge.solution && <PracticeAnswer key={challenge.slug} slug={challenge.slug} solution={challenge.solution} />}
+            {rankingMetrics.length > 0 && <SolutionRankings key={challenge.slug} slug={challenge.slug} metrics={rankingMetrics} />}
             <div className="brief-section">
               <Link className="button button-small button-quiet" href={`/contribute?kind=solution&track=analog&problem=${challenge.slug}`}>Share a written solution for review</Link>
             </div>
