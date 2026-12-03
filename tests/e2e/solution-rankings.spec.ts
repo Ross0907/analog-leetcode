@@ -16,7 +16,9 @@ test('a guest can submit directly from the editor and compare the accepted circu
   const result = page.getByRole('region', { name: 'Submission result', exact: true });
   await expect(result.getByText('Accepted', { exact: true })).toBeVisible();
   await result.getByText(/of \d+ checks passed$/).click();
-  await expect(result.getByText('Required topology', { exact: true })).toBeVisible();
+  const diagnostics = result.locator('.grade-diagnostics');
+  await expect(diagnostics).toBeVisible();
+  await expect(diagnostics).toContainText('Required topology');
   await result.getByText(/of \d+ checks passed$/).click();
   await expect(result.getByRole('link', { name: 'Sign in to rank (new tab)' })).toHaveAttribute('href', /return_to=%2Fproblems%2Fprecision-voltage-divider/);
   const comparison = result.getByRole('region', { name: 'Ranking comparison', exact: true });
