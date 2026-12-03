@@ -2,10 +2,15 @@ import { expect, test, type Frame, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import type { CircuitJsApi } from '../../lib/circuitjs';
 
+function editorStatus(page: Page) {
+  return page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true })
+    .locator('p[role="status"]');
+}
+
 async function nativeEditor(page: Page): Promise<Frame> {
   // AC lessons open their sweep display without acquiring a transient record.
   // Editor readiness must not depend on an unrelated time-domain capture.
-  await expect(page.locator('p[role="status"]')).toContainText(/Editor ready|Captured/, { timeout: 45000 });
+  await expect(editorStatus(page)).toContainText(/Editor ready|Captured/, { timeout: 45000 });
   await expect(page.getByRole('button', { name: 'Capture all probes' })).toBeEnabled({ timeout: 30_000 });
   const frame = await (await page.locator('iframe[title="CircuitJS schematic editor"]').elementHandle())?.contentFrame();
   if (!frame) throw new Error('The native editor frame is missing.');
@@ -84,7 +89,7 @@ test('native probes can be placed on the schematic and saved with an interoperab
   await page.getByLabel('Capture duration in seconds').fill('0.02');
   await page.getByLabel('Capture target samples').selectOption('4096');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.locator('p[role="status"]')).toContainText('saved in this browser');
+  await expect(editorStatus(page)).toContainText('saved in this browser');
   const downloadEvent = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const download = await downloadEvent;
