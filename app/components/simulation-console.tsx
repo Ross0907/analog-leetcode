@@ -448,20 +448,25 @@ export function SimulationConsole({
       <div className="grade-summary">
         <span>{result.passed ? "Fixed-topology check passed" : "Fixed-topology check failed"}</span>
         <strong>{result.summary}</strong>
-        <small>{result.persisted ? "Saved to your profile." : result.authenticated ? "Grade received. Submit again to retry saving." : "Guest result. Sign in before submitting to save your attempts."}</small>
+        <small>{result.persisted ? "Saved to your profile." : result.authenticated ? "Grade received. Submit again to retry saving." : "Guest result."}</small>
         {!result.authenticated && challengeSlug && (
           <Link className="grade-ranking-link" href={signInPath(`/problems/${challengeSlug}`)} target="_blank" rel="noopener" prefetch={false}>
             Sign in to rank (new tab)
           </Link>
         )}
       </div>
-      <div className="grade-diagnostics">
-        {result.diagnostics.map((diagnostic) => (
-          <span key={diagnostic.label} className={diagnostic.passed ? "ok" : "not-ok"}>
-            {diagnostic.passed ? <Check size={13} /> : <X size={13} />} {diagnostic.label} <b>{diagnostic.value}</b>
-          </span>
-        ))}
-      </div>
+      {result.diagnostics.length > 0 && (
+        <details className="grade-checks" open={!result.passed}>
+          <summary>{result.diagnostics.filter(item => item.passed).length} of {result.diagnostics.length} checks passed</summary>
+          <div className="grade-diagnostics">
+            {result.diagnostics.map((diagnostic) => (
+              <span key={diagnostic.label} className={diagnostic.passed ? "ok" : "not-ok"}>
+                {diagnostic.passed ? <Check size={13} /> : <X size={13} />} {diagnostic.label} <b>{diagnostic.value}</b>
+              </span>
+            ))}
+          </div>
+        </details>
+      )}
       <div className="grade-score"><strong>{result.score}</strong><span>/ 100</span></div>
     </div>
   ) : grade && grade.kind !== "result" ? (

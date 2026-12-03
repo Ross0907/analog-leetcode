@@ -495,7 +495,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .submission-results-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; gap: 10px; padding: 10px; max-block-size: 55dvh; overflow: auto; }
 .submission-results-body[hidden], .submission-results-body:empty { display: none; }
 .submission-results-body .grade-card { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 7px; grid-template-columns: 34px minmax(0, 1fr) auto; }
-.submission-results-body .grade-diagnostics { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
+.submission-results-body .grade-checks { grid-column: 1 / -1; min-width: 0; }
+.submission-results-body .grade-checks summary { cursor: pointer; color: var(--ink); font-size: 12px; font-weight: 650; }
+.submission-results-body .grade-diagnostics { margin-block-start: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
 .submission-results-body .grade-score { grid-column: 3; grid-row: 1; }
 .submission-results-body .grade-summary strong, .submission-results-body .grade-summary small { font-size: 12px; }
 .grade-card.submission-issue { grid-template-columns: 36px minmax(0, 1fr); background: var(--amber-soft); }

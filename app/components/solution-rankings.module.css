@@ -265,8 +265,15 @@
 .submission .empty { padding-block: 14px; }
 .submission .distribution { padding-block: 10px; }
 .submission .histogram { height: 76px; }
-.submission .histogram button { min-height: 0; padding: 0; border: 0; background: transparent; }
-.submission .histogram button[data-submission] { box-shadow: inset 0 0 0 2px var(--blue); }
+.submission .histogram button { align-items: flex-end; min-height: 0; padding: 0; border: 0; background: transparent; }
+.submission .histogram button[data-submission]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--blue);
+  border-radius: inherit;
+  pointer-events: none;
+}
 .submission .histogram button:hover, .submission .histogram button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--green) 12%, transparent);
 }
