@@ -11,7 +11,7 @@ export function challengeAssessment({ judge, solution, designChecks }: Assessmen
   if (solution) return {
     label: "Answer check",
     heading: "Submit a numerical answer",
-    instructions: "Enter the requested quantity in the answer box. AnaCode checks it against the expected value and tolerance.",
+    instructions: "Choose Submit answer in the workbench and enter the requested value for an automatic check.",
   };
   if (designChecks?.length) return {
     label: "Circuit checks",

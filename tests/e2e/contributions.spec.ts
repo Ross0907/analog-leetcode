@@ -38,7 +38,7 @@ test('an HDL problem opens the solution form with the right track and problem', 
 
 test('an analog solution carries the latest edited circuit into review and preserves the working draft', async ({ page }) => {
   await page.goto('/problems/rc-high-pass');
-  const share = page.getByRole('button', { name: 'Share circuit for review', exact: true });
+  const share = page.getByRole('button', { name: 'Share circuit', exact: true });
   await expect(share).toBeEnabled({ timeout: 45_000 });
   const schematic = page.frameLocator('iframe[title="CircuitJS schematic editor"]').locator('body');
   await schematic.evaluate(() => {

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import test, { after, before } from "node:test";
 import { createTestHarness } from "wrangler";
 import { createCircuitPreset } from "../lib/circuit-presets.ts";
+import { getChallenge } from "../lib/challenges.ts";
 
 const configPath = new URL("../dist/server/wrangler.json", import.meta.url);
 const testSecrets = { SUPABASE_URL: "", SUPABASE_PUBLISHABLE_KEY: "" };
@@ -251,6 +252,62 @@ test("the auth proxy refreshes an expired session for the current page and brows
   const publicBoard = await (await accountApp.fetch(rankingUrl)).json();
   assert.equal(publicBoard.personalBest, null);
   assert.deepEqual(publicBoard.entries, board.entries.map(entry => ({ ...entry, isYou: false })));
+
+  function submitPractice(input) {
+    return accountApp.fetch("https://anacode.example/api/grade", {
+      ...gradeRequest,
+      body: JSON.stringify({ problemVersion: 1, idempotencyKey: crypto.randomUUID(), ...input }),
+    });
+  }
+
+  const problemSlug = "adc-acquisition-settling";
+  const numerical = { problemSlug, idempotencyKey: crypto.randomUUID(), answer: 149.82e-6 };
+  const wrongAnswer = await submitPractice({ problemSlug, answer: 100e-6 });
+  assert.equal(wrongAnswer.status, 200);
+  assert.deepEqual(await wrongAnswer.json().then(({ passed, persisted }) => ({ passed, persisted })), { passed: false, persisted: true });
+  const rightAnswer = await submitPractice(numerical);
+  assert.equal(rightAnswer.status, 200);
+  const savedAnswer = await rightAnswer.json();
+  assert.equal(savedAnswer.passed, true);
+  assert.equal(savedAnswer.persisted, true);
+  assert.equal(savedAnswer.graderVersion, "numerical-answer-v1");
+  assert.equal(savedAnswer.ranking, undefined);
+  assert.deepEqual(await (await submitPractice(numerical)).json(), { ...savedAnswer, replayed: true });
+  assert.equal((await submitPractice({ ...numerical, answer: 100e-6 })).status, 409);
+  const answerProgress = await DB.prepare("SELECT attempt_count, best_score, solved_at FROM user_problem_progress WHERE user_id = ? AND problem_slug = ?")
+    .bind(user.id, problemSlug).first();
+  assert.equal(answerProgress.attempt_count, 2);
+  assert.equal(answerProgress.best_score, 100);
+  assert.ok(answerProgress.solved_at);
+
+  const circuit = getChallenge("bjt-bias-across-beta").nativeCircuit;
+  const simulation = { circuit, checks: [{ id: "vce", value: 5 }] };
+  const measured = await submitPractice({ problemSlug: "bjt-bias-across-beta", simulation });
+  assert.equal(measured.status, 200);
+  assert.deepEqual(await measured.json().then(({ passed, persisted, graderVersion, ranking }) => ({ passed, persisted, graderVersion, ranking })), {
+    passed: true, persisted: true, graderVersion: "browser-circuit-v1", ranking: undefined,
+  });
+  const unavailable = await submitPractice({ problemSlug: "bjt-bias-across-beta", simulation: { circuit, checks: [{ id: "vce", value: null }] } });
+  assert.equal(unavailable.status, 200);
+  assert.deepEqual(await unavailable.json().then(({ passed, persisted }) => ({ passed, persisted })), { passed: false, persisted: true });
+  assert.equal((await submitPractice({ problemSlug: "precision-voltage-divider", simulation })).status, 400);
+  assert.equal((await submitPractice({ problemSlug: "bjt-bias-across-beta", simulation: { circuit, checks: [{ id: "unknown", value: 5 }] } })).status, 400);
+  assert.deepEqual(await DB.prepare("SELECT attempt_count, best_score, solved_at FROM user_problem_progress WHERE user_id = ? AND problem_slug = ?")
+    .bind(user.id, "bjt-bias-across-beta").first(), { attempt_count: 2, best_score: 0, solved_at: null });
+
+  const answerHistory = await DB.prepare("SELECT status, solution_json FROM submissions WHERE user_id = ? AND problem_slug = ? ORDER BY status")
+    .bind(user.id, problemSlug).all();
+  assert.deepEqual(answerHistory.results.map(row => ({ status: row.status, ...JSON.parse(row.solution_json) })), [
+    { status: "accepted", answer: 149.82e-6 },
+    { status: "rejected", answer: 100e-6 },
+  ]);
+  const simulationHistory = await DB.prepare("SELECT status, solution_json FROM submissions WHERE user_id = ? AND problem_slug = ? ORDER BY status")
+    .bind(user.id, "bjt-bias-across-beta").all();
+  assert.deepEqual(simulationHistory.results.map(row => ({ status: row.status, ...JSON.parse(row.solution_json) })), [
+    { status: "accepted", simulation },
+    { status: "rejected", simulation: { circuit, checks: [{ id: "vce", value: null }] } },
+  ]);
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS total FROM ranked_solution_bests WHERE user_id = ?").bind(user.id).first("total"), 3);
 });
 
 test("grades a constrained anonymous practice submission", async () => {
