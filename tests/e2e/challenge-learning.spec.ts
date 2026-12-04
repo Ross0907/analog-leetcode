@@ -69,6 +69,7 @@ test("ADC settling answers can be submitted from the workbench with the descript
   await expect(page.locator("#problem-description-pane")).toBeHidden();
 
   await page.goto("/problems");
+  await expect(page.getByText(`1 / ${challenges.length} completed`, { exact: true })).toBeVisible();
   await page.getByRole("radio", { name: "Solved", exact: true }).check();
   await expect(page.locator(".catalog-row")).toHaveCount(1);
   await expect(page.locator(".catalog-row")).toContainText("Give the ADC time to acquire");

@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { CircuitJsApi } from '../../lib/circuitjs';
+import { SIMULATOR_RUN_TIMEOUT_MS, SIMULATOR_WORKER_INITIALIZATION_TIMEOUT_MS } from '../../lib/simulator-contract';
+
+const solverTimeout = SIMULATOR_WORKER_INITIALIZATION_TIMEOUT_MS + SIMULATOR_RUN_TIMEOUT_MS + 5_000;
 
 test('Submit circuit runs lesson targets on the live schematic and clears stale verdicts', async ({ page }) => {
+  test.setTimeout(120_000);
   const attempts: {
     problemSlug: string;
     idempotencyKey: string;
@@ -20,13 +24,13 @@ test('Submit circuit runs lesson targets on the live schematic and clears stale 
   await workspace.getByRole('button', { name: 'SPICE settings', exact: true }).click();
   await workspace.getByLabel('SPICE analysis source', { exact: true }).selectOption('deck');
   await workspace.getByRole('button', { name: 'Run simulation', exact: true }).click();
-  await expect(workspace.getByText('Transient response ready above.', { exact: true })).toBeVisible();
+  await expect(workspace.getByText('Transient response ready above.', { exact: true })).toBeVisible({ timeout: solverTimeout });
   await expect(verdict.getByRole('heading')).toHaveCount(0);
   expect(attempts).toHaveLength(0);
 
   await workspace.getByLabel('Schematic analysis type', { exact: true }).selectOption('operating-point');
   await submit.click();
-  await expect(verdict.getByRole('heading', { name: 'Needs work', exact: true })).toBeVisible();
+  await expect(verdict.getByRole('heading', { name: 'Needs work', exact: true })).toBeVisible({ timeout: solverTimeout });
   await expect(verdict.getByRole('listitem').filter({ hasText: 'Charging at 1.2 ms' }).getByText('Fail', { exact: true })).toBeVisible();
   await verdict.getByRole('button', { name: 'Retry save', exact: true }).click();
   await expect(verdict.getByText('Guest result. Sign in to save your attempts.')).toBeVisible();
@@ -48,7 +52,7 @@ test('Submit circuit runs lesson targets on the live schematic and clears stale 
   });
   await expect(verdict.getByRole('heading')).toHaveCount(0);
   await submit.click();
-  await expect(verdict.getByRole('heading', { name: 'Simulation tests passed', exact: true })).toBeVisible();
+  await expect(verdict.getByRole('heading', { name: 'Simulation tests passed', exact: true })).toBeVisible({ timeout: solverTimeout });
   await expect(verdict.getByText('Pass', { exact: true })).toHaveCount(2);
   await expect(verdict.getByText('Guest result. Sign in to save your attempts.')).toBeVisible();
   expect(attempts).toHaveLength(3);
