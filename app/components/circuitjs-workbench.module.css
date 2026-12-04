@@ -40,7 +40,8 @@
 
 .gradeAction:empty { display: none; }
 .shareError { color: var(--red); }
-.workbench .gradeAction button {
+.workbench .gradeAction button,
+.workbench :global(.practice-answer) button {
   color: var(--work-ink);
   border-color: var(--green);
   background: light-dark(#ddf5ec, #193f36);
@@ -48,7 +49,8 @@
   font-size: 12px;
   font-weight: 700;
 }
-.workbench .gradeAction button:hover { background: light-dark(#cceee0, #235245); }
+.workbench .gradeAction button:hover,
+.workbench :global(.practice-answer) button:hover { background: light-dark(#cceee0, #235245); }
 .gradeFeedback :global(.grade-card) {
   min-height: 0;
   padding: 10px;

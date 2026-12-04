@@ -40,11 +40,14 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
           <div><BarChart3 size={20} /><span>Best score</span><strong>{data.available ? Math.max(0, ...data.progress.map((item) => item.bestScore)) : "—"}</strong></div>
         </section>
         <section className="shell profile-history">
-          <div className="section-heading"><div><div className="eyebrow">Submission history</div><h2>Your latest design checks</h2></div></div>
+          <div className="section-heading"><h2>Submission history</h2></div>
           {data.recent.length ? data.recent.map((item) => {
             const challenge = getChallenge(item.problemSlug);
-            return <Link key={item.id} href={`/problems/${item.problemSlug}`} className="history-row"><span className={item.status === "accepted" ? "history-status accepted" : "history-status rejected"}>{item.status}</span><div><strong>{challenge?.title ?? item.problemSlug}</strong><small>{item.graderVersion} · {item.createdAt}</small></div><b>{item.score}/100</b></Link>;
-          }) : <div className="empty-state"><Target size={26} /><h3>{data.available ? "No submissions yet" : "Progress could not be loaded"}</h3><p>{data.available ? "Your verified attempts will appear here." : "Your account is connected. Try refreshing this page in a moment."}</p><Link className="button button-primary" href="/problems/precision-voltage-divider">Solve challenge 01</Link></div>}
+            const browserCheck = item.graderVersion === "browser-circuit-v1";
+            const label = item.graderVersion === "numerical-answer-v1" ? "Numerical answer" : browserCheck ? "Browser simulation" : "Server circuit check";
+            const passed = item.status === "accepted";
+            return <Link key={item.id} href={`/problems/${item.problemSlug}`} className="history-row"><span className={passed ? "history-status accepted" : "history-status rejected"}>{browserCheck ? passed ? "Passed" : "Needs work" : item.status}</span><div><strong>{challenge?.title ?? item.problemSlug}</strong><small>{label} · {item.createdAt}</small></div><b>{browserCheck ? "Practice" : `${item.score}/100`}</b></Link>;
+          }) : <div className="empty-state"><Target size={26} /><h3>{data.available ? "No submissions yet" : "Progress could not be loaded"}</h3><p>{data.available ? "Your signed-in attempts will appear here." : "Your account is connected. Try refreshing this page in a moment."}</p><Link className="button button-primary" href="/problems/precision-voltage-divider">Solve challenge 01</Link></div>}
         </section>
       </main>
       <SiteFooter />

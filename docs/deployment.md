@@ -57,6 +57,8 @@ The deployment workflow does **not** run remote database migrations or reset dat
 
 Public solution rankings use the best server-verified result per signed-in designer, problem, and metric. Each board compares values from the same grader and ranking version. It displays pseudonyms, placements, and distributions. The submitted circuit and account identity stay in the private profile data.
 
+Signed-in analog submissions are recorded in private history, including numerical answers and results from browser simulation. The history identifies browser simulation attempts and excludes them from verified solves and rankings. Sharing to the contribution queue is a separate action.
+
 ### Review submitted questions and solutions
 
 AnaCode stores contributions in D1 as pending review. Use the Cloudflare account that owns the database. From the repository root, substitute the production database name and a receipt ID in the commands below.

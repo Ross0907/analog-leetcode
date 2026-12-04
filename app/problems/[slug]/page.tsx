@@ -9,7 +9,6 @@ import { BrandMark } from "../../components/brand-mark";
 import { ChallengeWorkbench } from "../../components/challenge-workbench";
 import { ChallengeSplitWorkspace } from "../../components/challenge-split-workspace";
 import { ThemeToggle } from "../../components/theme-toggle";
-import { PracticeAnswer } from "../../components/practice-answer";
 import { ConverterBlockDiagram } from "../../components/converter-block-diagram";
 import { SolutionRankings } from "../../components/solution-rankings";
 
@@ -73,7 +72,6 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
               <div>
                 <strong>{assessment.heading}</strong>
                 <p>{assessment.instructions}</p>
-                {challenge.solution && <a href="#submit-answer">Go to answer</a>}
                 {rankingMetrics.length > 0 && <a href="#solution-rankings">View solution rankings</a>}
               </div>
             </div>
@@ -103,10 +101,9 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
               <div className="topic-row large">{challenge.topics.map((topic) => <em key={topic}>{topic}</em>)}</div>
             </div>
 
-            {challenge.solution && <PracticeAnswer key={challenge.slug} slug={challenge.slug} solution={challenge.solution} />}
             {rankingMetrics.length > 0 && <SolutionRankings key={challenge.slug} slug={challenge.slug} metrics={rankingMetrics} />}
             <div className="brief-section">
-              <Link className="button button-small button-quiet" href={`/contribute?kind=solution&track=analog&problem=${challenge.slug}`}>Share a written solution for review</Link>
+              <Link className="button button-small button-quiet" href={`/contribute?kind=solution&track=analog&problem=${challenge.slug}`}>Share a written solution</Link>
             </div>
           </div>
         </section>

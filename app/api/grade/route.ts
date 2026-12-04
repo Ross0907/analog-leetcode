@@ -12,9 +12,10 @@ import {
 } from "../../../lib/grade-rate-limit.server";
 import { readJsonWriteBody, validateJsonWriteRequest, writeJsonResponse as json } from "../../../lib/json-write-request.server";
 import { gradeRequestSchema, gradeResultSchema, gradeSolution, type GradeResult } from "../../../lib/grader.server";
+import { gradePracticeSubmission } from "../../../lib/practice-grading.server";
 import { rankAcceptedSolution } from "../../../lib/solution-ranking.server";
 
-const MAX_BODY_BYTES = 8_192;
+const MAX_BODY_BYTES = 128 * 1024;
 const MAX_RATE_BUCKETS = 4_096;
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
 
@@ -28,23 +29,28 @@ export async function POST(request: Request) {
   const body = await readJsonWriteBody(request, MAX_BODY_BYTES);
   if ("response" in body) return body.response;
   const parsed = gradeRequestSchema.safeParse(body.data);
-  if (!parsed.success) return json({ error: "Submission schema is invalid." }, 400);
+  const grade = parsed.success ? {
+    ...parsed.data,
+    result: gradeSolution(parsed.data),
+    solutionJson: JSON.stringify({ circuitDocument: parsed.data.circuitDocument }),
+    verified: true,
+  } : gradePracticeSubmission(body.data);
+  if (!grade) return json({ error: "Submission schema is invalid." }, 400);
 
-  const result = gradeSolution(parsed.data);
+  const { problemSlug, problemVersion, idempotencyKey, result, solutionJson, verified } = grade;
   const runtimeMs = Math.max(0, Math.round(performance.now() - requestStarted));
   const user = await getUser();
   let persisted = false;
 
   if (user) {
-    const solutionJson = JSON.stringify({ circuitDocument: parsed.data.circuitDocument });
     try {
       // Keep the Cloudflare-only `cloudflare:workers` binding out of the
       // anonymous grading path and portable integration tests.
       const { getDb } = await import("../../../db");
       const db = getDb();
-      const existing = await findExistingSubmission(db, user.userId, parsed.data.idempotencyKey);
+      const existing = await findExistingSubmission(db, user.userId, idempotencyKey);
       if (existing) {
-        if (!sameSubmission(existing, parsed.data.problemSlug, parsed.data.problemVersion, solutionJson)) {
+        if (!sameSubmission(existing, problemSlug, problemVersion, solutionJson)) {
           return json({ error: "That idempotency key already belongs to a different submission." }, 409);
         }
         return json({ ...await replayGrade(db, existing, result, user.userId), authenticated: true, persisted: true, replayed: true }, 200);
@@ -63,36 +69,37 @@ export async function POST(request: Request) {
       const submissionWrite = db.insert(submissions).values({
         id: submissionId,
         userId: user.userId,
-        problemSlug: parsed.data.problemSlug,
-        problemVersion: parsed.data.problemVersion,
+        problemSlug,
+        problemVersion,
         status: result.passed ? "accepted" : "rejected",
         solutionJson,
         resultJson: JSON.stringify(result),
         score: result.score,
         runtimeMs,
         graderVersion: result.graderVersion,
-        idempotencyKey: parsed.data.idempotencyKey,
+        idempotencyKey,
       });
 
+      const verifiedPass = verified && result.passed;
       const progressWrite = db.insert(userProblemProgress).values({
         userId: user.userId,
-        problemSlug: parsed.data.problemSlug,
-        bestScore: result.score,
+        problemSlug,
+        bestScore: verified ? result.score : 0,
         attemptCount: 1,
-        solvedAt: result.passed ? sql`CURRENT_TIMESTAMP` : null,
+        solvedAt: verifiedPass ? sql`CURRENT_TIMESTAMP` : null,
       }).onConflictDoUpdate({
         target: [userProblemProgress.userId, userProblemProgress.problemSlug],
         set: {
           bestScore: sql`MAX(${userProblemProgress.bestScore}, excluded.best_score)`,
           attemptCount: sql`${userProblemProgress.attemptCount} + 1`,
-          solvedAt: result.passed ? sql`COALESCE(${userProblemProgress.solvedAt}, CURRENT_TIMESTAMP)` : userProblemProgress.solvedAt,
+          solvedAt: verifiedPass ? sql`COALESCE(${userProblemProgress.solvedAt}, CURRENT_TIMESTAMP)` : userProblemProgress.solvedAt,
           updatedAt: sql`CURRENT_TIMESTAMP`,
         },
       });
 
       const rankingWrite = rankAcceptedSolution(db, {
-        slug: parsed.data.problemSlug,
-        problemVersion: parsed.data.problemVersion,
+        slug: problemSlug,
+        problemVersion,
         userId: user.userId,
         submissionId,
         grade: result,
@@ -107,9 +114,9 @@ export async function POST(request: Request) {
       try {
         const { getDb } = await import("../../../db");
         const db = getDb();
-        const raced = await findExistingSubmission(db, user.userId, parsed.data.idempotencyKey);
+        const raced = await findExistingSubmission(db, user.userId, idempotencyKey);
         if (raced) {
-          if (!sameSubmission(raced, parsed.data.problemSlug, parsed.data.problemVersion, solutionJson)) {
+          if (!sameSubmission(raced, problemSlug, problemVersion, solutionJson)) {
             return json({ error: "That idempotency key already belongs to a different submission." }, 409);
           }
           return json({ ...await replayGrade(db, raced, result, user.userId), authenticated: true, persisted: true, replayed: true }, 200);
