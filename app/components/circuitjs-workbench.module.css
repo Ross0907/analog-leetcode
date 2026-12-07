@@ -8,11 +8,11 @@
   :global(.challenge-page) .workbench .toolbar .layoutControl { min-height: 28px; padding-block: 4px; }
 }
 .toolbarGroup { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
-.toolbarViews { padding-inline-start: 9px; border-inline-start: 1px solid var(--work-line); }
+.runActions + .toolbarViews { padding-inline-start: 9px; border-inline-start: 1px solid var(--work-line); }
 .toolbarFiles { margin-inline-start: auto; }
 .workbench .layoutControl { padding: 5px; max-width: 110px; min-height: 31px; }
 @container (max-width: 900px) {
-  .toolbarViews { padding-inline-start: 0; border-inline-start: 0; }
+  .runActions + .toolbarViews { padding-inline-start: 0; border-inline-start: 0; }
   .toolbarFiles { margin-inline-start: 0; }
 }
 .workbench button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--work-line);background:var(--work-bg);color:var(--work-ink);border-radius:5px;padding:6px 8px;font-size:11px;cursor:pointer;min-height:31px}.workbench button:hover{background:var(--work-soft)}.workbench button[aria-pressed=true]{color:#885b12;background:#e9ac4118;border-color:#bd8c39}:global([data-theme=dark]) .workbench button[aria-pressed=true]{color:#ffcb66}.workbench button:disabled{opacity:.5;cursor:not-allowed}.workbench button:focus-visible,.workbench input:focus-visible,.workbench select:focus-visible,.workbench summary:focus-visible{outline:2px solid #268ed2;outline-offset:2px}.tools{padding:6px 8px;background:var(--work-soft)}.toolHint{font-size:10px;color:var(--work-muted);width:100%}
@@ -55,17 +55,45 @@
 
 .gradeAction:empty { display: none; }
 .shareError { color: var(--red); }
-.workbench .gradeAction button,
+.runActions { flex-wrap: nowrap; }
+:global(.challenge-appbar) .runActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 30px;
+  min-height: 31px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:global(.challenge-appbar) .runActions button:hover { background: var(--surface); }
+:global(.challenge-appbar) .runActions button:disabled { opacity: .55; cursor: not-allowed; }
+.runActions .gradeAction button,
 .workbench :global(.practice-answer) button {
-  color: var(--work-ink);
+  color: var(--ink);
   border-color: var(--green);
   background: light-dark(#ddf5ec, #193f36);
   padding-inline: 13px;
   font-size: 12px;
   font-weight: 700;
 }
-.workbench .gradeAction button:hover,
+.runActions .gradeAction button:hover,
 .workbench :global(.practice-answer) button:hover { background: light-dark(#cceee0, #235245); }
+@media (max-width: 390px) {
+  :global(.challenge-appbar) .runLabel { display: none; }
+  :global(.challenge-appbar) .runActions button { padding-inline: 7px; }
+  :global(.challenge-appbar) .runActions .gradeAction button { font-size: 11px; }
+}
+@media (max-width: 360px) {
+  :global(.challenge-appbar) .gradeAction svg { display: none; }
+}
 .gradeFeedback :global(.grade-card) {
   min-height: 0;
   padding: 10px;

@@ -40,30 +40,44 @@ test("phone catalog shows the first problem with direct filters and navigation",
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
-for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
-  test(`workbench actions are directly reachable at ${viewport.width}px`, async ({ page }) => {
+for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }, { width: 320, height: 800 }]) {
+  test(`challenge header and pane actions are directly reachable at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/problems/precision-voltage-divider");
-    const actions = page.getByRole("group", { name: "Run and submit", exact: true });
+    const header = page.locator("header.challenge-appbar");
+    const workspace = page.locator(".challenge-workspace");
+    const actions = header.getByRole("group", { name: "Run and submit", exact: true });
     const views = page.getByRole("group", { name: "Workbench views", exact: true });
     const files = page.getByRole("group", { name: "Circuit files", exact: true });
     const run = actions.getByRole("button", { name: /^(Run|Pause)$/ });
     const submit = actions.getByRole("button", { name: "Submit circuit", exact: true });
     const layout = views.getByRole("combobox", { name: "Workspace layout" });
-    const controls = [
-      submit,
-      run,
+    const paneControls = [
       ...["Schematic", "Instruments", "SPICE settings"].map(name => views.getByRole("button", { name, exact: true })),
       layout,
       ...["Save", "Export", "Share circuit", "Open", "Restore starter"].map(name => files.getByRole("button", { name, exact: true })),
     ];
-    for (const control of controls) {
+    for (const control of [run, submit, ...paneControls]) {
       await expect(control).toBeEnabled();
       await expect(control).toBeInViewport({ ratio: 1 });
       await control.click({ trial: true });
     }
-    await submit.focus();
-    for (const control of controls.slice(1)) {
+    const descriptionControls = page.getByRole("group", { name: "Description controls", exact: true });
+    await expect(page.locator("#problem-description-pane").getByRole("group", { name: "Description controls" })).toHaveCount(1);
+    await expect(descriptionControls.getByRole("button")).toHaveCount(2);
+    const headerBounds = (await header.boundingBox())!;
+    const workspaceBounds = (await workspace.boundingBox())!;
+    expect(workspaceBounds.y - (headerBounds.y + headerBounds.height)).toBeLessThanOrEqual(8);
+    const runBounds = (await run.boundingBox())!;
+    const submitBounds = (await submit.boundingBox())!;
+    expect(submitBounds.x).toBeGreaterThanOrEqual(runBounds.x + runBounds.width);
+    expect(submitBounds.y + submitBounds.height).toBeLessThanOrEqual(headerBounds.y + headerBounds.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+    await run.focus();
+    await page.keyboard.press("Tab");
+    await expect(submit).toBeFocused();
+    await paneControls[0].focus();
+    for (const control of paneControls.slice(1)) {
       await page.keyboard.press("Tab");
       await expect(control).toBeFocused();
     }
@@ -80,10 +94,13 @@ test("problem panel modes persist and a worked answer updates searchable progres
   await expect(page.locator(".challenge-workspace")).toHaveAttribute("data-problem-mode", "compact");
   await page.getByRole("button", { name: "Hide description", exact: true }).click();
   await expect(page.locator("#problem-description-pane")).toBeHidden();
+  const showDescription = page.locator("header.challenge-appbar").getByRole("button", { name: "Show description", exact: true });
+  await expect(showDescription).toBeFocused();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Hide description", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(showDescription).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("#problem-description-pane")).toBeHidden();
-  await page.getByRole("button", { name: "Expand description", exact: true }).click();
+  await showDescription.click();
+  await expect(page.getByRole("button", { name: "Hide description", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Submit answer", exact: true }).click();
   const form = page.getByRole("region", { name: "Submit your answer", exact: true });
   const answer = form.getByRole("textbox", { name: "Loaded output (V)", exact: true });
@@ -114,14 +131,24 @@ test("problem panel modes persist and a worked answer updates searchable progres
   await expect(page).toHaveURL(/\/problems\/loaded-divider$/);
 });
 
-test("ADC settling answers can be submitted from the workbench with the description hidden", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test("ADC settling answers can be submitted from the header with the description hidden", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
   await page.goto("/problems/adc-acquisition-settling");
   const workbench = page.getByRole("region", { name: "CircuitJS schematic and simulation workspace", exact: true });
-  const toolbarAction = workbench.getByRole("button", { name: "Submit answer", exact: true });
+  const header = page.locator("header.challenge-appbar");
+  const toolbarAction = header.getByRole("button", { name: "Submit answer", exact: true });
   await expect(toolbarAction).toBeInViewport();
   await page.getByRole("button", { name: "Hide description", exact: true }).click();
   await expect(page.locator("#problem-description-pane")).toBeHidden();
+  await expect(header.getByRole("button", { name: "Show description", exact: true })).toBeInViewport({ ratio: 1 });
+  const buttonsOverlap = await header.evaluate(element => {
+    const bounds = [...element.querySelectorAll("a, button")]
+      .filter(control => control.getClientRects().length > 0)
+      .map(control => control.getBoundingClientRect())
+      .sort((left, right) => left.x - right.x);
+    return bounds.some((current, index) => index > 0 && bounds[index - 1].right > current.left);
+  });
+  expect(buttonsOverlap).toBe(false);
 
   await expect(toolbarAction).toBeInViewport();
   await toolbarAction.click();

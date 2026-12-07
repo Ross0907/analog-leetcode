@@ -5,6 +5,8 @@ import { CIRCUITJS_STARTERS } from '../../lib/circuitjs-starters';
 async function openDivider(page: Page) {
   await page.goto('/problems/precision-voltage-divider');
   const workspace = page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true });
+  // The starter's automatic record can briefly take over the native editor.
+  await expect(workspace.locator('p[role="status"]')).toContainText(/Captured [\d,]+ solver samples/, { timeout: 45_000 });
   await expect(workspace.getByRole('button', { name: 'Capture all probes', exact: true })).toBeEnabled({ timeout: 45_000 });
   const native = page.frameLocator('iframe[title="CircuitJS schematic editor"]').locator('body');
   return { workspace, native };
@@ -31,19 +33,20 @@ test('failed preparation remains visible after a fresh paused native graph is an
   await expect(workspace.locator('.result-footer')).toHaveCount(0);
 
   expect(await importPaused()).toEqual({ running: false, switches: 1 });
-  await workspace.getByRole('button', { name: 'Submit circuit', exact: true }).click();
+  const submit = page.getByRole('button', { name: 'Submit circuit', exact: true });
+  await submit.click();
   const grade = workspace.locator('.grade-card.submission-issue');
   await expect(grade).toContainText('Switch is available for simulation but unsupported by this fixed-topology grader.');
   await page.waitForTimeout(500);
   await expect(grade).toContainText('Switch is available for simulation but unsupported by this fixed-topology grader.');
   await expect(workspace.locator('.grade-score')).toHaveCount(0);
-  await expect(workspace.getByRole('button', { name: 'Submit circuit', exact: true })).toBeEnabled();
+  await expect(submit).toBeEnabled();
   expect(await native.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.isRunning())).toBe(false);
 });
 
 test('reset discards a delayed real grading response and permits a subsequent check', async ({ page }) => {
   const { workspace } = await openDivider(page);
-  const submit = workspace.getByRole('button', { name: 'Submit circuit', exact: true });
+  const submit = page.getByRole('button', { name: 'Submit circuit', exact: true });
   let releaseResponse!: () => void;
   const responseGate = new Promise<void>(resolve => { releaseResponse = resolve; });
   let reportServerResult!: (result: { status: number; passed: boolean }) => void;
@@ -60,7 +63,7 @@ test('reset discards a delayed real grading response and permits a subsequent ch
   try {
     await submit.click();
     expect(await serverResult).toEqual({ status: 200, passed: true });
-    await expect(workspace.getByRole('button', { name: 'Submitting…', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Submitting…', exact: true })).toBeDisabled();
     await workspace.getByRole('button', { name: 'Reset simulation', exact: true }).click();
     await expect(submit).toBeEnabled();
     await expect(workspace.locator('.grade-card')).toHaveCount(0);
@@ -81,7 +84,7 @@ test('reset discards a delayed real grading response and permits a subsequent ch
 
 test('retrying an unconfirmed circuit submission reuses its original request key', async ({ page }) => {
   const { workspace } = await openDivider(page);
-  const submit = workspace.getByRole('button', { name: 'Submit circuit', exact: true });
+  const submit = page.getByRole('button', { name: 'Submit circuit', exact: true });
   let previousKey: string | undefined;
   await page.route('**/api/grade', async route => {
     previousKey = route.request().postDataJSON().idempotencyKey;

@@ -1,6 +1,7 @@
 "use client";
 import { automaticFftCapture } from '../../lib/fft-quality';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, FolderOpen, MousePointer2, Pause, Play, Radio, RotateCcw, Save, Send, Share2, Trash2, Waves } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { stageAnalogContributionCircuit } from '../../lib/analog-contribution-draft';
@@ -33,6 +34,7 @@ import { NativeColorPickerBridge } from './native-color-picker-bridge';
 import type { CaptureRequest } from './instrument-state';
 import type { PracticeSolution } from '../../lib/practice-challenges';
 import { PracticeAnswer } from './practice-answer';
+import { useChallengeActionsTarget } from './challenge-split-workspace';
 type CircuitWindow = Window & { CircuitJS1?: CircuitJsApi };
 type SavedProbe = Omit<CircuitJsProbe, 'element'> & { elementIndex: number };
 type SavedCircuit = { version: 1; circuit: string; probes: SavedProbe[]; duration?: number; samples?: number; analysisSettings?: NativeAnalysisSettings; starterRevision?: string };
@@ -46,6 +48,7 @@ function startsWithNativeCapture(type: NativeAnalysisSettings['type'], starterTy
 
 export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUITJS_LAB_STARTER, storageKey = 'lab', modelNote, onPrepareGrading, analysis, recommendedProbes, wiringInstructions, analysisDefaults, preferredInstrument, designChecks, acquisitionMode }: { fillWindow?: boolean; initialCircuit?: string; storageKey?: string; modelNote?: string; onPrepareGrading?: (document: CircuitDocument, deck: string) => void; analysis?: AnalysisConfig; recommendedProbes?: readonly string[]; wiringInstructions?: readonly string[]; analysisDefaults?: Partial<NativeAnalysisSettings>; preferredInstrument?: 'scope' | 'logic' | 'dc'; designChecks?: readonly DesignCheck[]; acquisitionMode?: 'restart-record' | 'live' }) {
   const router = useRouter();
+  const challengeActionsTarget = useChallengeActionsTarget();
   const [answerOpen, setAnswerOpen] = useState(false);
   const numericAnswer = analysis?.numericAnswer;
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -767,23 +770,30 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     if(quality==='short') { setFftLength(8192); recordWithSettings({duration:Number(defaultDuration),samples:8192,settleDuration:0}); }
     else if(displayedPayload)autoFftRecordsRef.current.delete(displayedPayload.x);
   }
+  const runLabel = running ? 'Pause' : 'Run';
+  const runActions = <div className={`${styles.toolbarGroup} ${styles.runActions}`} role="group" aria-label="Run and submit">
+    <button type="button" disabled={!ready || capturing} aria-label={runLabel} title={runLabel} onClick={() => {
+      apiRef.current?.setSimRunning(!running);
+      setRunning(!running);
+    }}>{running ? <Pause size={15} aria-hidden="true"/> : <Play size={15} aria-hidden="true"/>}<span className={styles.runLabel}>{runLabel}</span></button>
+    {numericAnswer && <div className={styles.gradeAction}>
+      <button type="button" aria-controls="submit-answer" aria-expanded={answerOpen} onClick={() => setAnswerOpen(open => !open)}>
+        <Send size={15} aria-hidden="true"/> {answerOpen ? 'Hide answer' : 'Submit answer'}
+      </button>
+    </div>}
+    {analysis?.judge && <div className={styles.gradeAction} ref={setGradeAction}/>}
+    {analysis && !analysis.judge && Boolean(designChecks?.length) && <div className={styles.gradeAction}>
+      <button type="button" disabled={!ready || capturing || spiceRunning || Boolean(schematicCheck)} onClick={submitCircuitForTests}>
+        <Send size={15} aria-hidden="true" /> {schematicCheck ? 'Testing circuit…' : 'Submit circuit'}
+      </button>
+    </div>}
+  </div>;
+
   return <section className={styles.workbench} data-fill-window={fillWindow || undefined} data-resizing={resizing || undefined} aria-label="CircuitJS schematic and simulation workspace">
     <NativeColorPickerBridge frame={iframeRef} ready={ready}/>
+    {challengeActionsTarget && createPortal(runActions, challengeActionsTarget)}
     <div className={styles.toolbar}>
-      <div className={styles.toolbarGroup} role="group" aria-label="Run and submit">
-        {numericAnswer && <div className={styles.gradeAction}>
-          <button type="button" aria-controls="submit-answer" aria-expanded={answerOpen} onClick={() => setAnswerOpen(open => !open)}>
-            <Send size={15} aria-hidden="true"/> {answerOpen ? 'Hide answer' : 'Submit answer'}
-          </button>
-        </div>}
-        {analysis?.judge && <div className={styles.gradeAction} ref={setGradeAction}/>}
-        {analysis && !analysis.judge && Boolean(designChecks?.length) && <div className={styles.gradeAction}>
-          <button type="button" disabled={!ready || capturing || spiceRunning || Boolean(schematicCheck)} onClick={submitCircuitForTests}>
-            <Send size={15} aria-hidden="true" /> {schematicCheck ? 'Testing circuit…' : 'Submit circuit'}
-          </button>
-        </div>}
-        <button type="button" disabled={!ready || capturing} onClick={() => { apiRef.current?.setSimRunning(!running); setRunning(!running); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Run'}</button>
-      </div>
+      {challengeActionsTarget === undefined && runActions}
       <div className={`${styles.toolbarGroup} ${styles.toolbarViews}`} role="group" aria-label="Workbench views">
         <button type="button" aria-pressed={tab === 'editor'} onClick={() => navigate('editor')}><MousePointer2 size={16}/> Schematic</button>
         <button type="button" aria-pressed={tab === 'instruments'} onClick={() => navigate('instruments')}><Waves size={16}/> Instruments</button>

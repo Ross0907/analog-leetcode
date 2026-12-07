@@ -1,6 +1,7 @@
 "use client";
 
-import { Children, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { FileText, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { WorkspaceDivider } from "./workspace-divider";
 
 const STORAGE_KEY = "anacode-challenge-split";
@@ -9,21 +10,30 @@ const MAX_PERCENT = 58;
 const DEFAULT_PERCENT = 25;
 type ProblemMode = "expanded" | "compact" | "collapsed";
 const subscribeHydration = () => () => {};
-const descriptionModes = [
-  { mode: "expanded", label: "Expand", action: "Expand description" },
-  { mode: "compact", label: "Compact", action: "Compact description" },
-  { mode: "collapsed", label: "Hide", action: "Hide description" },
-] as const;
+const ChallengeActionsContext = createContext<HTMLDivElement | null | undefined>(undefined);
 
-export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
+export function useChallengeActionsTarget() {
+  return use(ChallengeActionsContext);
+}
+
+export function ChallengeSplitWorkspace({ navigation, utilities, description, workbench }: {
+  navigation: ReactNode;
+  utilities: ReactNode;
+  description: ReactNode;
+  workbench: ReactNode;
+}) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
-  // The layout intentionally normalizes its fixed problem/workspace child slots.
-  // eslint-disable-next-line @eslint-react/no-children-to-array
-  const panes = Children.toArray(children);
+  const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null);
   const [problemPercent, setProblemPercent] = useState(DEFAULT_PERCENT);
   const [problemMode, setProblemMode] = useState<ProblemMode>("expanded");
   const [resizing, setResizing] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const hideRef = useRef<HTMLButtonElement>(null);
+  const showRef = useRef<HTMLButtonElement>(null);
+  const moveFocusRef = useRef(false);
+  const descriptionHidden = problemMode === "collapsed";
+  const compact = problemMode === "compact";
+  const resizeLabel = compact ? "Expand description" : "Compact description";
 
   useEffect(() => {
     let saved = DEFAULT_PERCENT;
@@ -41,26 +51,38 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    if (!moveFocusRef.current) return;
+    moveFocusRef.current = false;
+    (descriptionHidden ? showRef : hideRef).current?.focus();
+  }, [descriptionHidden]);
+
   function setPaneWidth(width: number) {
     setProblemPercent(width);
     persist(STORAGE_KEY, width.toFixed(2));
   }
 
+  function changeDescription(next: ProblemMode) {
+    moveFocusRef.current = descriptionHidden || next === "collapsed";
+    setProblemMode(next);
+    if (next === "compact") setPaneWidth(Math.min(problemPercent, 21));
+    persist(`${STORAGE_KEY}-mode`, next);
+  }
+
   return (
     <>
-    <div className="problem-pane-controls" role="group" aria-label="Problem description size">
-      <span>Description</span>
-      {descriptionModes.map(({ mode, label, action }) => (
-        <button key={mode} type="button" disabled={!hydrated} aria-pressed={problemMode === mode}
-          aria-controls="problem-description-pane" aria-label={action} title={action} onClick={() => {
-            setProblemMode(mode);
-            if (mode === 'compact' && problemMode !== 'compact') {
-              setPaneWidth(Math.min(problemPercent, 21));
-            }
-            persist(`${STORAGE_KEY}-mode`, mode);
-          }}>{label}</button>
-      ))}
-    </div>
+    <header className="challenge-appbar" aria-label="Challenge controls">
+      <div className="challenge-appbar-inner">
+        <div className="challenge-appbar-navigation">{navigation}</div>
+        <div className="challenge-appbar-primary" ref={setActionsTarget} />
+        <div className="challenge-appbar-actions">
+          {descriptionHidden && <button ref={showRef} className="challenge-icon-button" type="button" disabled={!hydrated}
+            aria-controls="problem-description-pane" aria-expanded={false} aria-label="Show description" title="Show description"
+            onClick={() => changeDescription("expanded")}><PanelLeftOpen size={16} aria-hidden="true" /></button>}
+          {utilities}
+        </div>
+      </div>
+    </header>
     <div
       ref={containerRef}
       className="challenge-workspace"
@@ -68,10 +90,25 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
       data-resizing={resizing || undefined}
       style={{ "--problem-pane-percent": `${problemPercent}%` } as CSSProperties}
     >
-      <div id="problem-description-pane" className="problem-pane-container" hidden={problemMode === "collapsed"}>{panes[0]}</div>
+      <section id="problem-description-pane" className="brief-pane" aria-labelledby="problem-description-title" hidden={descriptionHidden}>
+        <div className="problem-pane-header">
+          <span id="problem-description-title"><FileText size={15} aria-hidden="true" /> Description</span>
+          <div className="problem-pane-controls" role="group" aria-label="Description controls">
+            <button className="challenge-icon-button" type="button" disabled={!hydrated} aria-label={resizeLabel} title={resizeLabel}
+              aria-controls="problem-description-pane" onClick={() => changeDescription(compact ? "expanded" : "compact")}>
+              {compact ? <Maximize2 size={15} aria-hidden="true" /> : <Minimize2 size={15} aria-hidden="true" />}
+            </button>
+            <button ref={hideRef} className="challenge-icon-button" type="button" disabled={!hydrated} aria-label="Hide description" title="Hide description"
+              aria-controls="problem-description-pane" aria-expanded={true} onClick={() => changeDescription("collapsed")}>
+              <PanelLeftClose size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        {description}
+      </section>
       <WorkspaceDivider
         className="challenge-splitter"
-        hidden={problemMode === "collapsed"}
+        hidden={descriptionHidden}
         label="Resize problem and schematic panes"
         controls="problem-description-pane"
         orientation="vertical"
@@ -83,7 +120,7 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
         onChange={setPaneWidth}
         onActive={setResizing}
       />
-      {panes[1]}
+      <ChallengeActionsContext value={actionsTarget}>{workbench}</ChallengeActionsContext>
     </div>
     </>
   );

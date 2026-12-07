@@ -17,7 +17,7 @@ test('Submit circuit runs lesson targets on the live schematic and clears stale 
   });
   await page.goto('/problems/rc-pulse-rise-recovery');
   const workspace = page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true });
-  const submit = workspace.getByRole('button', { name: 'Submit circuit', exact: true });
+  const submit = page.getByRole('button', { name: 'Submit circuit', exact: true });
   const verdict = workspace.getByRole('region', { name: 'Circuit design checks', exact: true });
   await expect(submit).toBeEnabled({ timeout: 45_000 });
 

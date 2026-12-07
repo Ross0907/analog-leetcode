@@ -74,11 +74,14 @@ test('Lab fills the viewport and places a real current probe on a wire with one 
 test('one-click probes and independent grips preserve the native circuit', async ({ page }) => {
   await page.goto('/lab');
   const work = page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true });
+  await expect(work.locator('p[role="status"]')).toContainText(/Captured [\d,]+ solver samples/, {timeout:45000});
   await expect(work.getByRole('button', {name:'Capture all probes',exact:true})).toBeEnabled({timeout:45000});
   const native = page.frameLocator('iframe[title="CircuitJS schematic editor"]');
   const canvas = native.locator('canvas').first();
   const ground = await native.locator('body').evaluate(() => {
     const api = (window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1;
+    // The native export includes transient voltages and the current timestep.
+    api.setSimRunning(false);
     const element = api.getElements().find(el => el.getType() === 'GroundElm')!;
     return {x:api.screenX(element.getPostX(0)),y:api.screenY(element.getPostY(0))};
   });

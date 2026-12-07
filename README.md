@@ -33,7 +33,7 @@ The analog library contains **49 problems**, including converter foundations, pa
 
 Problem descriptions support expanded, compact and hidden modes. Search, difficulty/domain/progress filters, adjacent navigation and random selection help navigate the library. Worked-answer completion is stored on the current device. Five supported fixed-topology exercises save verified progress to Cloudflare D1 when signed in.
 
-The analog workbench toolbar groups run and submission, views, and circuit files. Use Tab to reach the direct controls in that order. The Workspace layout selector switches between tabs, stacked panes and side-by-side panes.
+Analog challenges put Run and Submit in the challenge header. The Description pane has its own compact and hide controls. Show description appears in the challenge header when the pane is hidden. The schematic toolbar keeps the view and circuit file controls visible, and the Workspace layout selector switches between tabs, stacked panes and side-by-side panes.
 
 **Supabase Auth** provides email/password signup, email confirmation, sign-in, sign-out, password recovery and persistent server-verified sessions. Without a configured project, sign-in is clearly unavailable; simulation remains usable.
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, CircleGauge, FlaskConical, ListChecks, Waves } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, FlaskConical, ListChecks, Settings2 } from "lucide-react";
 import { challenges, getChallenge } from "../../../lib/challenges";
 import { challengeAssessment } from "../../../lib/challenge-assessment";
 import { solutionRankingMetrics } from "../../../lib/solution-ranking";
@@ -36,36 +36,31 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
 
   return (
     <main className="challenge-page">
-      <header className="challenge-appbar">
-        <div className="challenge-appbar-inner">
+      <ChallengeSplitWorkspace
+        navigation={<>
           <Link href="/" className="challenge-brand" aria-label="AnaCode home">
             <BrandMark compact />
           </Link>
-          <span className="challenge-appbar-divider" aria-hidden="true" />
           <div className="challenge-context">
-            <Link href="/problems"><ArrowLeft size={15} /> Problems</Link>
-            <strong aria-label={`Problem ${challenge.id}`}>{String(challenge.id).padStart(2, "0")}</strong>
+            <Link href="/problems" aria-label="Problems" title="Problems"><ArrowLeft size={16} aria-hidden="true" /> <span>Problems</span></Link>
           </div>
           <nav className="challenge-nav-buttons" aria-label="Adjacent challenges">
-            {previous ? <Link href={`/problems/${previous.slug}`} aria-label={`Previous: ${previous.title}`}><ChevronLeft size={16} /></Link> : <span aria-hidden="true" />}
-            {next ? <Link href={`/problems/${next.slug}`} aria-label={`Next: ${next.title}`}><ChevronRight size={16} /></Link> : <span aria-hidden="true" />}
+            {previous && <Link href={`/problems/${previous.slug}`} aria-label={`Previous: ${previous.title}`}><ChevronLeft size={16} aria-hidden="true" /></Link>}
+            {next && <Link href={`/problems/${next.slug}`} aria-label={`Next: ${next.title}`}><ChevronRight size={16} aria-hidden="true" /></Link>}
           </nav>
-          <div className="challenge-appbar-actions">
-            <div className="challenge-quickstats">
-              <span className={`difficulty difficulty-${challenge.difficulty.toLowerCase()}`}>{challenge.difficulty}</span>
-              <span><CircleGauge size={14} /> {challenge.acceptance !== null && challenge.attempts > 0 ? `${challenge.acceptance}% acceptance` : assessment.label}</span>
-              <span><Waves size={14} /> {challenge.analysis}</span>
-            </div>
-            <Link href="/settings" className="text-button" aria-label="Settings">Settings</Link><ThemeToggle />
-          </div>
-        </div>
-      </header>
-
-      <ChallengeSplitWorkspace>
-        <section className="brief-pane">
+        </>}
+        utilities={<>
+          <Link href="/settings" className="challenge-icon-button challenge-settings" aria-label="Settings" title="Settings"><Settings2 size={16} aria-hidden="true" /><span>Settings</span></Link>
+          <ThemeToggle />
+        </>}
+        description={
           <div className="brief-scroll" role="region" aria-label="Problem description">
             <div className="problem-kicker">PROBLEM {String(challenge.id).padStart(2, "0")} · {challenge.domain.toUpperCase()}</div>
             <h1>{challenge.title}</h1>
+            <div className="challenge-quickstats">
+              <span className={`difficulty difficulty-${challenge.difficulty.toLowerCase()}`}>{challenge.difficulty}</span>
+              {challenge.acceptance !== null && challenge.attempts > 0 && <span>{challenge.acceptance}% acceptance</span>}
+            </div>
             <p className="problem-summary">{challenge.summary}</p>
             <div className="judge-note">
               <ListChecks size={18} aria-hidden="true" />
@@ -106,12 +101,11 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
               <Link className="button button-small button-quiet" href={`/contribute?kind=solution&track=analog&problem=${challenge.slug}`}>Share a written solution</Link>
             </div>
           </div>
-        </section>
-
-        <section className="simulator-pane schematic-challenge-pane">
+        }
+        workbench={<section className="simulator-pane schematic-challenge-pane">
           <ChallengeWorkbench starterNetlist={challenge.starterNetlist} probe={challenge.probe} challengeSlug={challenge.slug} judge={challenge.judge} />
-        </section>
-      </ChallengeSplitWorkspace>
+        </section>}
+      />
     </main>
   );
 }
