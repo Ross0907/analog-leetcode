@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronRight, Filter, Search, SlidersHorizontal } from "lucide-react";
 import { challenges, type Difficulty, type Domain } from "../../lib/challenges";
@@ -10,9 +10,11 @@ import { readPracticeProgress } from "../../lib/practice-progress";
 
 const difficulties: Array<Difficulty | "All"> = ["All", "Foundation", "Intermediate", "Advanced", "Expert"];
 const domains: Array<Domain | "All"> = ["All", "DC", "AC", "Semiconductors", "Op-amps", "Digital"];
+const subscribeHydration = () => () => {};
 
 export function ProblemExplorer() {
   const router = useRouter();
+  const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   const [query, setQuery] = useState("");
   const [difficulty, setDifficulty] = useState<Difficulty | "All">("All");
   const [domain, setDomain] = useState<Domain | "All">("All");
@@ -43,22 +45,22 @@ export function ProblemExplorer() {
   }, [query, difficulty, domain, status, solved]);
 
   return (
-    <div className="catalog-layout">
+    <div className="catalog-layout" aria-busy={!hydrated}>
       <div className="catalog-toolbar">
         <label className="search-box">
           <Search size={18} />
           <span className="sr-only">Search problems</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search titles, topics, or skills…" />
+          <input value={query} disabled={!hydrated} onChange={(event) => setQuery(event.target.value)} placeholder="Search titles, topics, or skills…" />
         </label>
         <span className="result-count"><SlidersHorizontal size={16} /> {filtered.length} problems</span>
-        <button type="button" className="button button-small button-quiet" disabled={!filtered.length} onClick={() => {
+        <button type="button" className="button button-small button-quiet" disabled={!hydrated || !filtered.length} onClick={() => {
           const chosen = filtered[Math.floor(Math.random() * filtered.length)];
           if (chosen) router.push(`/problems/${chosen.slug}`);
         }}>Random problem</button>
       </div>
       <aside className="filter-panel" aria-label="Problem filters">
         <div className="filter-heading"><Filter size={17} /> Filters</div>
-        <fieldset>
+        <fieldset disabled={!hydrated}>
           <legend>Difficulty</legend>
           {difficulties.map((item) => (
             <label key={item}>
@@ -68,7 +70,7 @@ export function ProblemExplorer() {
             </label>
           ))}
         </fieldset>
-        <fieldset>
+        <fieldset disabled={!hydrated}>
           <legend>Domain</legend>
           {domains.map((item) => (
             <label key={item}>
@@ -77,9 +79,9 @@ export function ProblemExplorer() {
             </label>
           ))}
         </fieldset>
-        <fieldset><legend>Progress</legend>{(["All", "Solved", "Unsolved"] as const).map((item) => <label key={item}><input type="radio" name="progress" checked={status === item} onChange={() => setStatus(item)} /><span>{item}</span></label>)}</fieldset>
+        <fieldset disabled={!hydrated}><legend>Progress</legend>{(["All", "Solved", "Unsolved"] as const).map((item) => <label key={item}><input type="radio" name="progress" checked={status === item} onChange={() => setStatus(item)} /><span>{item}</span></label>)}</fieldset>
         <p className="result-count">{challenges.filter((challenge) => solved.includes(challenge.slug)).length} / {challenges.length} completed</p>
-        <button className="clear-filters" type="button" onClick={() => { setDifficulty("All"); setDomain("All"); setStatus("All"); setQuery(""); }}>Clear filters</button>
+        <button className="clear-filters" type="button" disabled={!hydrated} onClick={() => { setDifficulty("All"); setDomain("All"); setStatus("All"); setQuery(""); }}>Clear filters</button>
       </aside>
 
       <div className="catalog-main">

@@ -3,18 +3,40 @@ import { challenges } from "../../lib/challenges";
 
 test("phone catalog shows the first problem with direct filters and navigation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/problems");
+  let releaseScripts = () => {};
+  const scriptsReady = new Promise<void>(resolve => { releaseScripts = resolve; });
+  await page.route("**/*", async route => {
+    if (route.request().resourceType() === "script") await scriptsReady;
+    await route.continue();
+  });
   const rows = page.getByRole("table", { name: "Analog electronics problems" }).getByRole("row");
-  await expect(rows.first().locator("strong")).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("navigation", { name: "Practice tracks" }).getByRole("link")).toHaveCount(2);
   const filters = page.getByRole("complementary", { name: "Problem filters" });
-  for (const name of ["Difficulty", "Domain", "Progress"]) {
-    await expect(filters.getByRole("group", { name, exact: true })).toBeVisible();
+  const search = page.getByRole("textbox", { name: "Search problems" });
+  const solved = filters.getByRole("radio", { name: "Solved", exact: true });
+  const clear = filters.getByRole("button", { name: "Clear filters" });
+  try {
+    await page.goto("/problems", { waitUntil: "commit" });
+    await expect(rows.first().locator("strong")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("navigation", { name: "Practice tracks" }).getByRole("link")).toHaveCount(2);
+    for (const name of ["Difficulty", "Domain", "Progress"]) {
+      const group = filters.getByRole("group", { name, exact: true });
+      await expect(group).toBeVisible();
+      await expect(group.getByRole("radio").first()).toBeDisabled();
+    }
+    await expect(search).toBeDisabled();
+    await expect(solved).toBeDisabled();
+    await expect(clear).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Random problem" })).toBeDisabled();
+  } finally {
+    releaseScripts();
   }
-  await filters.getByRole("radio", { name: "Solved", exact: true }).check();
+  await solved.check();
   await expect(page.getByRole("heading", { name: "No matching problems" })).toBeVisible();
-  await filters.getByRole("button", { name: "Clear filters" }).click();
+  await clear.click();
   await expect(rows).toHaveCount(challenges.length);
+  await search.fill("Precision voltage divider");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Precision voltage divider");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
