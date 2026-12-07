@@ -4,11 +4,11 @@ import { BrandMark } from "./brand-mark";
 import { ThemeToggle } from "./theme-toggle";
 import { getUser } from "../auth";
 
-export async function SiteHeader({ active, compact = false }: { active?: "problems" | "learn" | "lab" | "hdl" | "hdl-lab"; compact?: boolean }) {
+export async function SiteHeader({ active, compact = false, wide = false }: { active?: "problems" | "learn" | "lab" | "hdl" | "hdl-lab"; compact?: boolean; wide?: boolean }) {
   const user = await getUser();
   return (
     <header className={`site-header${compact ? ' site-header-compact' : ''}`}>
-      <div className="header-inner">
+      <div className={`header-inner${wide ? ' catalog-shell' : ''}`}>
         <Link href="/" className="brand-link" aria-label="AnaCode home">
           <BrandMark />
         </Link>

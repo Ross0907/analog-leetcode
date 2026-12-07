@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { serveCircuitModule } from '../fixtures/browser-circuit-module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { Simulation } from 'eecircuit-engine';
 import { challenges } from '../../lib/challenges';
@@ -16,19 +17,19 @@ test('lesson15 native and ngspice spectra agree with the physical 1kHz high-pass
   const challenge = challenges.find(challenge => challenge.id === 15)!;
   expect(challenge.slug).toBe('rc-high-pass');
   const settings = { ...challenge.analysisDefaults, type: 'transient' } as NativeAnalysisSettings;
-  await page.goto('/circuitjs/circuitjs.html?running=false&hideSidebar=true');
+  const modulePath = await serveCircuitModule(page, 'circuitjs');
+  await page.goto('/circuitjs/circuitjs.html?running=false&hideSidebar=true&cct=%24%201%200.000001%2010%2050%205%2050');
   await page.waitForFunction(() => Boolean((window as unknown as { CircuitJS1?: CircuitJsApi }).CircuitJS1?.resetSimulation));
-  const native = await page.evaluate(async ({ circuit, settings }) => {
+  const native = await page.evaluate(async ({ circuit, settings, modulePath }) => {
+    const { captureCircuitJs } = await import(modulePath);
     const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
     api.importCircuit(circuit, false);
     const error = api.ensureAnalyzed?.(); if (error) throw Error(error);
     const output = api.getElements().find(element => element.getType() === 'LabeledNodeElm' && element.getLabelName?.() === 'out');
     if (!output) throw Error('The actual high-pass output node is missing.');
-    const modulePath = '/lib/circuitjs.ts';
-    const { captureCircuitJs } = await import(modulePath);
     const payload = await captureCircuitJs(api, [{ id: 'out', name: 'V(out)', kind: 'voltage', element: output, post: 0, enabled: true, color: '#19a7ce' }], settings.duration, settings.samples, { restart: true }).result as SimulationPayload;
     return { payload, elements: api.getElements().map(element => ({ type: element.getType(), dump: element.exportElement(), nodes: Array.from({ length: element.getPostCount() }, (_, post) => element.getNodeId(post)), xs: Array.from({ length: element.getPostCount() }, (_, post) => element.getPostX(post)), ys: Array.from({ length: element.getPostCount() }, (_, post) => element.getPostY(post)), label: element.getType() === 'LabeledNodeElm' ? element.getLabelName() : '' })) };
-  }, { circuit: challenge.nativeCircuit ?? CIRCUITJS_STARTERS[challenge.slug]!, settings });
+  }, { circuit: challenge.nativeCircuit ?? CIRCUITJS_STARTERS[challenge.slug]!, settings, modulePath });
   const elements = native.elements.map(element => ({ getType: () => element.type, exportElement: () => element.dump, getNodeId: (post: number) => element.nodes[post], getPostX: (post: number) => element.xs[post], getPostY: (post: number) => element.ys[post], getPostCount: () => element.nodes.length, getLabelName: () => element.label } as CircuitJsElement));
   const api = { getElements: () => elements, getStopMessage: () => null } as unknown as CircuitJsApi;
   const simulator = new Simulation(); await simulator.start();

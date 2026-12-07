@@ -98,7 +98,7 @@ test("real ngspice acquires more than four probes and the waveform/FFT controls 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByLabel("Workspace layout", { exact: true }).selectOption("tabs");
   await page.getByRole("button", { name: "Schematic", exact: true }).click();
-  await page.getByRole("button", { name: "Oscilloscope & FFT", exact: true }).click();
+  await page.getByRole("button", { name: "Instruments", exact: true }).click();
   await page.getByLabel("Workspace layout", { exact: true }).selectOption("stacked");
   await expectScopeCanvasFits(voltageScope);
   await expect(voltageScope.locator(".anacode-scope__channel")).toHaveCount(7);
@@ -293,7 +293,7 @@ test("live acquisition remains bounded, updates real samples and freezes without
   await workspace.getByLabel('Workspace layout', { exact: true }).selectOption('tabs');
   await workspace.getByRole('button', { name: 'Schematic', exact: true }).click();
   await expect(logic).toBeHidden();
-  await workspace.getByRole('button', { name: 'Oscilloscope & FFT', exact: true }).click();
+  await workspace.getByRole('button', { name: 'Instruments', exact: true }).click();
   await expect(logic).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -22,11 +22,22 @@ interface ExecutionContext {
 const embedPrefix = "/embedded";
 const circuitPolicy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; frame-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; form-action 'none'";
 const hdlPolicy = "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self'; form-action 'none'";
+const standaloneHdlAssets = new Set([
+  "/hdl/runner.worker.js", "/hdl/run-engine.js", "/hdl/elaborate.worker.js", "/hdl/NOTICE.txt", "/hdl/artifact-manifest.json",
+]);
+
+function setCommonSecurityHeaders(headers: Headers, url: URL) {
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set("Origin-Agent-Cluster", "?1");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()");
+  if (url.protocol === "https:") headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+}
 
 async function serveRuntimeAsset(request: Request, assets: Fetcher, url: URL, embedded: boolean, policy: string, referrerPolicy: string) {
   const response = await assets.fetch(embedded ? new Request(url, request) : request);
   const headers = new Headers(response.headers);
-  headers.set("X-Content-Type-Options", "nosniff");
+  setCommonSecurityHeaders(headers, url);
   headers.set("X-Frame-Options", "SAMEORIGIN");
   headers.set("Referrer-Policy", referrerPolicy);
   headers.set("Content-Security-Policy", policy);
@@ -56,7 +67,7 @@ const worker = {
     if (embedded) assetUrl.pathname = url.pathname.slice(embedPrefix.length);
     const pathname = assetUrl.pathname;
 
-    if (/^\/hdl\/(?:icarus|viewer|sources)\//.test(pathname) || ["/hdl/runner.worker.js", "/hdl/run-engine.js", "/hdl/NOTICE.txt", "/hdl/artifact-manifest.json"].includes(pathname)) {
+    if (/^\/hdl\/(?:icarus|viewer|sources|yosys)\//.test(pathname) || standaloneHdlAssets.has(pathname)) {
       // VCDrom needs inline styles and loads only same-origin runtime assets.
       return serveRuntimeAsset(request, env.ASSETS, assetUrl, embedded, hdlPolicy, "no-referrer");
     }
@@ -96,13 +107,9 @@ function addNonceToInlineElements(html: string, nonce: string) {
 
 async function secureResponse(response: Response, url: URL) {
   const headers = new Headers(response.headers);
-  headers.set("X-Content-Type-Options", "nosniff");
+  setCommonSecurityHeaders(headers, url);
   if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Frame-Options", "DENY");
-  headers.set("Cross-Origin-Opener-Policy", "same-origin");
-  headers.set("Origin-Agent-Cluster", "?1");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()");
-  if (url.protocol === "https:") headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
 
   const contentType = headers.get("content-type") ?? "";
   if (contentType.startsWith("text/html")) {

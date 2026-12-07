@@ -1,6 +1,6 @@
 import vinext from "vinext";
 import { defineConfig } from "vite";
-import { workerOutput } from "./build/worker-output.js";
+import { ngspiceWorkerAsset, workerOutput } from "./build/worker-output.js";
 import { isAbsolute, relative, resolve } from "node:path";
 
 const databaseId =
@@ -51,6 +51,7 @@ export default defineConfig(async ({ command, mode }) => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    worker: { plugins: () => [ngspiceWorkerAsset()] },
     // next/* resolves to Vinext shims, so excluding only "vinext" misses them.
     optimizeDeps: {
       exclude: ["next/link", "next/navigation", "next/router"],

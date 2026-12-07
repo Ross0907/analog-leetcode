@@ -59,6 +59,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const liveRef = useRef<CircuitJsAcquisition | null>(null);
   const liveConfigRef = useRef({ duration: 0.01, samples: 65536, restart: true, record: false, onComplete: () => {} });
   const initialRecordRef = useRef(false);
+  const spiceResultVersionRef = useRef(0);
   const captureRef = useRef<() => void>(() => {});
   const lastPublishedRef = useRef(0);
   const [ready, setReady] = useState(false);
@@ -162,6 +163,10 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const nodes = circuitJsNodeOptions(elements);
   const recommendedKey = recommendedProbes?.join('|') ?? '';
   const acceptSpiceResult = useCallback((result: SimulationPayload | null, source?: 'schematic'|'deck') => {
+    if (result) {
+      initialRecordRef.current = true;
+      spiceResultVersionRef.current++;
+    }
     if(result && autoFftPendingRef.current) { autoFftRecordsRef.current.add(result.x); autoFftPendingRef.current=false; }
     setSpicePayload(result && source==='schematic' && apiRef.current ? spiceProbePayloadAppearance(result,probesRef.current,apiRef.current,spiceCurrentBindingsRef.current) : result);
     setSpiceLinked(source === 'schematic');
@@ -600,7 +605,10 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         setCircuitVersion(value => value + 1);
       }
       const stop = api.getStopMessage();
-      if (!initialRecordRef.current && startsWithNativeCapture(settingsRef.current.type, starterAnalysisType) && api.resetSimulation && probesRef.current.some(probe => probe.enabled) && !stop) { initialRecordRef.current = true; captureRef.current(); }
+      if (!initialRecordRef.current && modeRef.current === 'edit' && startsWithNativeCapture(settingsRef.current.type, starterAnalysisType) && api.resetSimulation && probesRef.current.some(probe => probe.enabled) && !stop) {
+        initialRecordRef.current = true;
+        captureRef.current();
+      }
       if (stop) { setError(stop); cancelCaptureRef.current?.(stop); if (liveRef.current) { liveRef.current.stop(); liveRef.current = null; setLive(false); } }
       if (liveRef.current && !liveRef.current.stopped && performance.now() - lastPublishedRef.current >= 500) {
         const result = liveRef.current.snapshot();
@@ -656,6 +664,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
     const api = apiRef.current; if (!api) return;
     if (cancelCaptureRef.current) return;
     initialRecordRef.current = true;
+    const versionAtStart = spiceResultVersionRef.current;
     try {
       setError(null); setCapturing(true); setCaptureProgress(0); setStatus('Capturing all enabled probes…');
       stopLive();
@@ -666,9 +675,22 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       const result = await capture.result;
       if (!mountedRef.current) return;
       if(autoFftPendingRef.current) {autoFftRecordsRef.current.add(result.x);autoFftPendingRef.current=false;}
-      setPayload(probePayloadAppearance(result, probesRef.current)); setResultSource('circuit'); setTab('instruments'); setStatus(`Captured ${result.x.length.toLocaleString()} solver samples across ${result.traces.length} probes.`);
-    } catch (cause) { if (mountedRef.current) setError(cause instanceof Error ? cause.message : 'Capture failed.'); }
-    finally { autoFftPendingRef.current=false; cancelCaptureRef.current = null; if (mountedRef.current) setCapturing(false); }
+      setPayload(probePayloadAppearance(result, probesRef.current));
+      // Retain a completed native record without replacing a newer SPICE result on screen.
+      if (versionAtStart === spiceResultVersionRef.current) {
+        // A background capture can finish while the learner is editing the schematic.
+        setResultSource('circuit');
+        setStatus(`Captured ${result.x.length.toLocaleString()} solver samples across ${result.traces.length} probes.`);
+      }
+    } catch (cause) { if (mountedRef.current && versionAtStart === spiceResultVersionRef.current) setError(cause instanceof Error ? cause.message : 'Capture failed.'); }
+    finally {
+      autoFftPendingRef.current = false;
+      cancelCaptureRef.current = null;
+      if (mountedRef.current) {
+        setRunning(api.isRunning());
+        setCapturing(false);
+      }
+    }
   }
   const displayedPayload = resultSource === 'spice' ? spicePayload : payload;
   const enabledProbeCount = probes.filter(probe => probe.enabled).length;
@@ -748,30 +770,35 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   return <section className={styles.workbench} data-fill-window={fillWindow || undefined} data-resizing={resizing || undefined} aria-label="CircuitJS schematic and simulation workspace">
     <NativeColorPickerBridge frame={iframeRef} ready={ready}/>
     <div className={styles.toolbar}>
-      {numericAnswer && <div className={styles.gradeAction}>
-        <button type="button" aria-controls="submit-answer" aria-expanded={answerOpen} onClick={() => setAnswerOpen(open => !open)}>
-          <Send size={15} aria-hidden="true"/> {answerOpen ? 'Hide answer' : 'Submit answer'}
-        </button>
-      </div>}
-      {analysis?.judge && <div className={styles.gradeAction} ref={setGradeAction}/>}
-      {analysis && !analysis.judge && Boolean(designChecks?.length) && <div className={styles.gradeAction}>
-        <button type="button" disabled={!ready || capturing || spiceRunning || Boolean(schematicCheck)} onClick={submitCircuitForTests}>
-          <Send size={15} aria-hidden="true" /> {schematicCheck ? 'Testing circuit…' : 'Submit circuit'}
-        </button>
-      </div>}
-      <button type="button" aria-pressed={tab === 'editor'} onClick={() => navigate('editor')}><MousePointer2 size={16}/> Schematic</button>
-      <button type="button" aria-pressed={tab === 'instruments'} onClick={() => navigate('instruments')}><Waves size={16}/> Oscilloscope &amp; FFT</button>
-      {analysis && <button type="button" onClick={() => navigate('analysis')}>SPICE settings</button>}
-      <label className={styles.layoutControl}>Layout<select aria-label="Workspace layout" value={layout} onChange={(event) => setLayout(event.target.value as typeof layout)}><option value="tabs">Tabs</option><option value="stacked">Stacked</option><option value="split">Side by side</option></select></label>
-      <span className={styles.spacer}/>
-      <button type="button" disabled={!ready || capturing} onClick={() => { apiRef.current?.setSimRunning(!running); setRunning(!running); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Run'}</button>
-      <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(false)}><Save size={15}/> Save</button>
-      <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(true)}><Download size={15}/> Export</button>
-      {(analysis?.challengeSlug || fillWindow) && <button type="button" disabled={!ready || capturing} onClick={openCircuitContribution}>
-        <Share2 size={15} aria-hidden="true" /> {analysis?.challengeSlug ? 'Share circuit' : 'Propose a question with this circuit'}
-      </button>}
-      <button type="button" disabled={!ready || capturing} onClick={() => inputRef.current?.click()}><FolderOpen size={15}/> Open</button>
-      <button type="button" disabled={!ready || capturing} onClick={restoreStarter}><RotateCcw size={15}/> Restore starter</button>
+      <div className={styles.toolbarGroup} role="group" aria-label="Run and submit">
+        {numericAnswer && <div className={styles.gradeAction}>
+          <button type="button" aria-controls="submit-answer" aria-expanded={answerOpen} onClick={() => setAnswerOpen(open => !open)}>
+            <Send size={15} aria-hidden="true"/> {answerOpen ? 'Hide answer' : 'Submit answer'}
+          </button>
+        </div>}
+        {analysis?.judge && <div className={styles.gradeAction} ref={setGradeAction}/>}
+        {analysis && !analysis.judge && Boolean(designChecks?.length) && <div className={styles.gradeAction}>
+          <button type="button" disabled={!ready || capturing || spiceRunning || Boolean(schematicCheck)} onClick={submitCircuitForTests}>
+            <Send size={15} aria-hidden="true" /> {schematicCheck ? 'Testing circuit…' : 'Submit circuit'}
+          </button>
+        </div>}
+        <button type="button" disabled={!ready || capturing} onClick={() => { apiRef.current?.setSimRunning(!running); setRunning(!running); }}>{running ? <Pause size={15}/> : <Play size={15}/>} {running ? 'Pause' : 'Run'}</button>
+      </div>
+      <div className={`${styles.toolbarGroup} ${styles.toolbarViews}`} role="group" aria-label="Workbench views">
+        <button type="button" aria-pressed={tab === 'editor'} onClick={() => navigate('editor')}><MousePointer2 size={16}/> Schematic</button>
+        <button type="button" aria-pressed={tab === 'instruments'} onClick={() => navigate('instruments')}><Waves size={16}/> Instruments</button>
+        {analysis && <button type="button" onClick={() => navigate('analysis')}>SPICE settings</button>}
+        <select className={styles.layoutControl} aria-label="Workspace layout" title="Workspace layout" value={layout} onChange={(event) => setLayout(event.target.value as typeof layout)}><option value="tabs">Tabs</option><option value="stacked">Stacked</option><option value="split">Side by side</option></select>
+      </div>
+      <div className={`${styles.toolbarGroup} ${styles.toolbarFiles}`} role="group" aria-label="Circuit files">
+        <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(false)}><Save size={15}/> Save</button>
+        <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(true)}><Download size={15}/> Export</button>
+        {(analysis?.challengeSlug || fillWindow) && <button type="button" disabled={!ready || capturing} onClick={openCircuitContribution}>
+          <Share2 size={15} aria-hidden="true" /> {analysis?.challengeSlug ? 'Share circuit' : 'Propose a question with this circuit'}
+        </button>}
+        <button type="button" disabled={!ready || capturing} onClick={() => inputRef.current?.click()}><FolderOpen size={15}/> Open</button>
+        <button type="button" disabled={!ready || capturing} onClick={restoreStarter}><RotateCcw size={15}/> Restore starter</button>
+      </div>
       <input ref={inputRef} type="file" accept=".txt,.circuitjs,.xml" hidden onChange={async (event) => {
         const file = event.target.files?.[0]; if (!file) return;
         try { if (file.size > 2_000_000) throw new Error('Choose a circuit smaller than 2 MB.'); const text = neutralCircuitJsPresentation(validateCircuitJsText(await file.text())); updateProbes([]); setPayload(null); previousElementsRef.current = []; settingsRef.current = { ...settingsRef.current, models: {}, sourceOverrides: {}, acSource: undefined, dcSource: undefined }; setAnalysisSettings(settingsRef.current); apiRef.current?.importCircuit(text, false); apiRef.current?.setSimRunning(true); setError(null); setStatus('Circuit imported.'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Import failed.'); } event.target.value = '';

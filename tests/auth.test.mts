@@ -45,6 +45,13 @@ test("return destinations reject external URLs, encoded separators, control char
   assert.equal(safeReturnPath("/"), "/");
 });
 
+test("return destinations remain local after dot-segment normalization", () => {
+  for (const value of ["/problems/..//", "/problems/%2e%2e//", "/problems/%252e%252e//"]) {
+    assert.equal(safeReturnPath(value), "/profile");
+  }
+  assert.equal(safeReturnPath("/problems/../lab"), "/lab");
+});
+
 test("configuration requires a project URL and a publishable or legacy anon key, refusing service keys", () => {
   assert.equal(readSupabaseConfig({}), null);
   assert.deepEqual(readSupabaseConfig({ SUPABASE_URL: config.url, SUPABASE_PUBLISHABLE_KEY: config.key }), config);

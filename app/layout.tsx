@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { homeDescription, homeTitle, siteName, siteOrigin } from "../lib/site-metadata";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,33 +14,21 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteOrigin),
+  applicationName: siteName,
   title: {
-    default: "AnaCode — Practice electronics by designing circuits",
-    template: "%s · AnaCode",
+    default: homeTitle,
+    template: "%s | AnaCode",
   },
-  description: "A spec-driven practice and judging platform for analog circuit designers.",
+  description: homeDescription,
   icons: {
-    icon: "/favicon.svg",
-    shortcut: "/favicon.svg",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
+      { url: "/favicon.png", type: "image/png", sizes: "96x96" },
+    ],
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
   },
-  openGraph: {
-    type: "website",
-    title: "AnaCode — Practice electronics by designing circuits",
-    description: "Draw schematics, inspect waveforms, and solve analog electronics design problems.",
-    siteName: "AnaCode",
-    images: [{
-      url: "/og.png",
-      width: 1536,
-      height: 1024,
-      alt: "AnaCode textbook schematic and oscilloscope waveform",
-    }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "AnaCode — Practice electronics by designing circuits",
-    description: "Draw schematics, inspect waveforms, and solve analog electronics design problems.",
-    images: ["/og.png"],
-  },
+  robots: { googleBot: { "max-image-preview": "large" } },
 };
 
 export default function RootLayout({

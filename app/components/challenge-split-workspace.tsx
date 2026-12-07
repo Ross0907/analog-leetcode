@@ -9,6 +9,11 @@ const MAX_PERCENT = 58;
 const DEFAULT_PERCENT = 25;
 type ProblemMode = "expanded" | "compact" | "collapsed";
 const subscribeHydration = () => () => {};
+const descriptionModes = [
+  { mode: "expanded", label: "Expand", action: "Expand description" },
+  { mode: "compact", label: "Compact", action: "Compact description" },
+  { mode: "collapsed", label: "Hide", action: "Hide description" },
+] as const;
 
 export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
@@ -44,16 +49,16 @@ export function ChallengeSplitWorkspace({ children }: { children: ReactNode }) {
   return (
     <>
     <div className="problem-pane-controls" role="group" aria-label="Problem description size">
-      <span>Problem</span>
-      {(["expanded", "compact", "collapsed"] as const).map((mode) => (
+      <span>Description</span>
+      {descriptionModes.map(({ mode, label, action }) => (
         <button key={mode} type="button" disabled={!hydrated} aria-pressed={problemMode === mode}
-          aria-controls="problem-description-pane" onClick={() => {
+          aria-controls="problem-description-pane" aria-label={action} title={action} onClick={() => {
             setProblemMode(mode);
             if (mode === 'compact' && problemMode !== 'compact') {
               setPaneWidth(Math.min(problemPercent, 21));
             }
             persist(`${STORAGE_KEY}-mode`, mode);
-          }}>{mode === "expanded" ? "Expand description" : mode === "compact" ? "Compact description" : "Hide description"}</button>
+          }}>{label}</button>
       ))}
     </div>
     <div

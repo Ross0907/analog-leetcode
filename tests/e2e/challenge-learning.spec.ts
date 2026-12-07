@@ -1,6 +1,56 @@
 import { expect, test } from "@playwright/test";
 import { challenges } from "../../lib/challenges";
 
+test("phone catalog shows the first problem with direct filters and navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/problems");
+  const rows = page.getByRole("table", { name: "Analog electronics problems" }).getByRole("row");
+  await expect(rows.first().locator("strong")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("navigation", { name: "Practice tracks" }).getByRole("link")).toHaveCount(2);
+  const filters = page.getByRole("complementary", { name: "Problem filters" });
+  for (const name of ["Difficulty", "Domain", "Progress"]) {
+    await expect(filters.getByRole("group", { name, exact: true })).toBeVisible();
+  }
+  await filters.getByRole("radio", { name: "Solved", exact: true }).check();
+  await expect(page.getByRole("heading", { name: "No matching problems" })).toBeVisible();
+  await filters.getByRole("button", { name: "Clear filters" }).click();
+  await expect(rows).toHaveCount(challenges.length);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+  test(`workbench actions are directly reachable at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/problems/precision-voltage-divider");
+    const actions = page.getByRole("group", { name: "Run and submit", exact: true });
+    const views = page.getByRole("group", { name: "Workbench views", exact: true });
+    const files = page.getByRole("group", { name: "Circuit files", exact: true });
+    const run = actions.getByRole("button", { name: /^(Run|Pause)$/ });
+    const submit = actions.getByRole("button", { name: "Submit circuit", exact: true });
+    const layout = views.getByRole("combobox", { name: "Workspace layout" });
+    const controls = [
+      submit,
+      run,
+      ...["Schematic", "Instruments", "SPICE settings"].map(name => views.getByRole("button", { name, exact: true })),
+      layout,
+      ...["Save", "Export", "Share circuit", "Open", "Restore starter"].map(name => files.getByRole("button", { name, exact: true })),
+    ];
+    for (const control of controls) {
+      await expect(control).toBeEnabled();
+      await expect(control).toBeInViewport({ ratio: 1 });
+      await control.click({ trial: true });
+    }
+    await submit.focus();
+    for (const control of controls.slice(1)) {
+      await page.keyboard.press("Tab");
+      await expect(control).toBeFocused();
+    }
+    await expect(views.getByRole("combobox")).toHaveCount(1);
+    await expect(actions.getByRole("combobox")).toHaveCount(0);
+    await expect(files.getByRole("combobox")).toHaveCount(0);
+  });
+}
+
 test("problem panel modes persist and a worked answer updates searchable progress", async ({ page }) => {
   await page.goto("/problems/loaded-divider");
   await expect(page.locator('p[role="status"]')).toContainText(/Editor ready|Captured/, { timeout: 40_000 });
@@ -43,12 +93,14 @@ test("problem panel modes persist and a worked answer updates searchable progres
 });
 
 test("ADC settling answers can be submitted from the workbench with the description hidden", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/problems/adc-acquisition-settling");
+  const workbench = page.getByRole("region", { name: "CircuitJS schematic and simulation workspace", exact: true });
+  const toolbarAction = workbench.getByRole("button", { name: "Submit answer", exact: true });
+  await expect(toolbarAction).toBeInViewport();
   await page.getByRole("button", { name: "Hide description", exact: true }).click();
   await expect(page.locator("#problem-description-pane")).toBeHidden();
 
-  const workbench = page.getByRole("region", { name: "CircuitJS schematic and simulation workspace", exact: true });
-  const toolbarAction = workbench.getByRole("button", { name: "Submit answer", exact: true });
   await expect(toolbarAction).toBeInViewport();
   await toolbarAction.click();
 

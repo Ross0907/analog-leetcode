@@ -72,7 +72,12 @@ test('a narrow challenge page scrolls naturally over the embedded canvas to its 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/problems/precision-voltage-divider');
   const frame = await editor(page);
-  expect(await page.locator('.brief-scroll').evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+  const brief = page.locator('.brief-scroll');
+  await expect(page.getByTitle('CircuitJS schematic editor', { exact: true })).toBeInViewport({ ratio: 0.1 });
+  await expect(page.getByRole('button', { name: 'Submit circuit', exact: true })).toBeInViewport({ ratio: 1 });
+  await brief.hover();
+  await page.mouse.wheel(0, 160);
+  await expect.poll(() => brief.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   const canvas = frame.locator('canvas');
   await canvas.scrollIntoViewIfNeeded();
   const bounds = await canvas.boundingBox();

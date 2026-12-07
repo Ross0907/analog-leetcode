@@ -44,6 +44,18 @@ export function ProblemExplorer() {
 
   return (
     <div className="catalog-layout">
+      <div className="catalog-toolbar">
+        <label className="search-box">
+          <Search size={18} />
+          <span className="sr-only">Search problems</span>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search titles, topics, or skills…" />
+        </label>
+        <span className="result-count"><SlidersHorizontal size={16} /> {filtered.length} problems</span>
+        <button type="button" className="button button-small button-quiet" disabled={!filtered.length} onClick={() => {
+          const chosen = filtered[Math.floor(Math.random() * filtered.length)];
+          if (chosen) router.push(`/problems/${chosen.slug}`);
+        }}>Random problem</button>
+      </div>
       <aside className="filter-panel" aria-label="Problem filters">
         <div className="filter-heading"><Filter size={17} /> Filters</div>
         <fieldset>
@@ -71,19 +83,6 @@ export function ProblemExplorer() {
       </aside>
 
       <div className="catalog-main">
-        <div className="catalog-toolbar">
-          <label className="search-box">
-            <Search size={18} />
-            <span className="sr-only">Search problems</span>
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search titles, topics, or skills…" />
-          </label>
-          <span className="result-count"><SlidersHorizontal size={16} /> {filtered.length} problems</span>
-          <button type="button" className="button button-small button-quiet" disabled={!filtered.length} onClick={() => {
-            const chosen = filtered[Math.floor(Math.random() * filtered.length)];
-            if (chosen) router.push(`/problems/${chosen.slug}`);
-          }}>Random problem</button>
-        </div>
-
         <div className="catalog-table" role="table" aria-label="Analog electronics problems">
           <div className="catalog-header" role="row">
             <span>Status</span><span>Problem</span><span>Difficulty</span><span>Domain</span><span>Public data</span><span />

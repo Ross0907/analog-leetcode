@@ -1,5 +1,7 @@
 # Source-built browser simulator
 
+The production build emits the pinned ngspice WebAssembly bytes once under `/_next/static/workers/`. The browser worker fetches that file from the same origin. The built-app integration test checks its MIME type and SHA-256 against `embeddedWasm` in the simulator artifact manifest.
+
 The `Build simulator from pinned source` workflow builds the existing EEcircuit wrapper and ngspice solver. It does not deploy. Its inputs are pinned in `scripts/simulator-build-inputs.json`: wrapper commit, ngspice release commit, original Berkeley BSIM benchmark archive, archive hashes, and an Emscripten image digest.
 
 The preparation script verifies every source archive before extraction, applies EEcircuit's native HICUM2 removal and asynchronous command-loop integration, and removes unused model imports and mounts. It retains the application's exact CMOS90 bytes. Those bytes are checked against the official BSIM4 4.8.1 NMOS/PMOS benchmarks with the original wrapper's documented changes: whitespace normalization, N1/P1 renamed N90/P90, and the PMOS VERSION line omitted. Numerical models and wiring are provided by the upstream projects.

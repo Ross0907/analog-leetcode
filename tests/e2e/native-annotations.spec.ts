@@ -24,6 +24,14 @@ async function open(page: Page, text = circuit) {
 async function point(page: Page,x:number,y:number) { return page.evaluate(({x,y})=>{const a=(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1,r=document.querySelector('canvas')!.getBoundingClientRect();return{x:r.left+a.screenX(x),y:r.top+a.screenY(y)};},{x,y}); }
 async function xml(page: Page) { return page.evaluate(() => (window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1.exportCircuit()); }
 
+async function hoverCaption(page: Page, x: number, y: number, expectedType: string) {
+  await expect.poll(async () => {
+    const target = await point(page, x, y);
+    await page.mouse.move(target.x, target.y);
+    return page.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getHoveredElement()?.getType());
+  }).toBe(expectedType);
+}
+
 test('value text drags independently, saves and undoes; double click changes the real native value',async({page})=>{
   await open(page); const start=await point(page,240,60), end=await point(page,270,20);
   const initial=await xml(page);
@@ -34,7 +42,8 @@ test('value text drags independently, saves and undoes; double click changes the
   await page.keyboard.press('Control+y'); await expect.poll(()=>xml(page)).toBe(saved);
   // Redo imports the saved drawing and fits its new caption bounds. Reproject
   // the saved world position instead of clicking the pre-import screen pixel.
-  const restored=await point(page,270,20);
+  await hoverCaption(page, 270, 20, 'ResistorElm');
+  const restored = await point(page, 270, 20);
   await page.mouse.dblclick(restored.x,restored.y); const input=page.getByRole('textbox',{name:'Resistance (ohms)',exact:true});
   await expect(input).toBeVisible(); await input.fill('2k'); await input.press('Enter');
   await expect.poll(()=>page.evaluate(()=>{const a=(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1;return a.getElements().find(e=>e.getType()==='ResistorElm'&&e.getPostX(0)===320)?.getVoltage(0);})).toBeCloseTo(10/3,5);
@@ -52,8 +61,9 @@ test('net label text clears its wire, rotates and drags with native XML undo and
   await page.keyboard.press('Control+z'); await expect.poll(()=>xml(page)).toBe(initial);
   await page.keyboard.press('Control+y'); await expect.poll(()=>xml(page)).toContain('ata="90"');
   await page.evaluate(()=>{const a=(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1;return a.getElements().find(e=>e.getType()==='LabeledNodeElm')!.setLabelAngle!(0);});
-  const start=await point(page,357,49),end=await point(page,397,9);
-  await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:8});await page.mouse.up();
+  await hoverCaption(page, 357, 49, 'LabeledNodeElm');
+  const end=await point(page,397,9);
+  await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:8});await page.mouse.up();
   const saved=await xml(page);expect(saved).toContain('atx="40"');expect(saved).toContain('aty="-40"');
   await page.evaluate(text=>(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1.importCircuit(text,false),saved);
   await expect.poll(()=>page.evaluate(()=>{const a=(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1,l=a.getElements().filter(e=>e.getType()==='LabeledNodeElm');return l[0].getNodeId(0)===l[1].getNodeId(0)&&l[0].getNodeId(0)>0;})).toBe(true);
@@ -67,6 +77,55 @@ test('selected op amp has no phantom center-input handle',async({page})=>{
   await page.waitForTimeout(100);
   const selected=await page.evaluate(({x,y})=>{const canvas=document.querySelector('canvas')!,r=canvas.getBoundingClientRect(),ctx=canvas.getContext('2d')!,sx=canvas.width/r.width,sy=canvas.height/r.height;const p=ctx.getImageData(Math.round((x-r.left)*sx)-2,Math.round((y-r.top)*sy)-2,5,5).data;let yellow=0;for(let i=0;i<p.length;i+=4)if(p[i]>190&&p[i+1]>110&&p[i+1]<210&&p[i+2]<140)yellow++;return yellow;},center);
   expect(selected).toBe(0);await page.screenshot({path:'.tmp/native-annotations-opamp-selected.png'});
+});
+
+test('wide op amp paints short leads and separates both polarity marks from the outline', async ({ page }) => {
+  await open(page, `${circuit}\na 608 160 736 160 0 15 -15 1000000 0 0 100000`);
+  const geometry = await page.evaluate(async () => {
+    const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    const opAmp = api.getElements().find(element => element.getType() === 'OpAmpElm')!;
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 72;
+    const context = canvas.getContext('2d')!;
+    const inputX = 16;
+    const centerY = canvas.height / 2;
+    context.translate(inputX - opAmp.getPostX(0), centerY - opAmp.getPostY(2));
+    const rendererUrl = '/analog-canvas/renderer.js';
+    const { createAnalogCanvasRenderer } = await import(rendererUrl);
+    const renderer = await createAnalogCanvasRenderer();
+    if (!renderer.draw(context, opAmp, false)) throw new Error('Wide op-amp presentation unavailable.');
+
+    function inkRuns(y: number) {
+      const { data } = context.getImageData(0, Math.round(y), canvas.width, 1);
+      const runs: Array<{ start: number; end: number }> = [];
+      for (let x = 0; x < canvas.width; x++) {
+        if (data[4 * x + 3] < 128) continue;
+        const last = runs.at(-1);
+        if (last?.end === x - 1) last.end = x;
+        else runs.push({ start: x, end: x });
+      }
+      return runs;
+    }
+
+    const [back, output] = inkRuns(centerY);
+    const markGaps = [0, 1].map(pin => {
+      const inputOffset = opAmp.getPostY(pin) - opAmp.getPostY(2);
+      const [edge, mark, slope] = inkRuns(centerY + inputOffset * 0.7);
+      return mark && slope ? [mark.start - edge.end, slope.start - mark.end] : [];
+    });
+    return {
+      inputLead: back.start - inputX,
+      outputLead: inputX + opAmp.getPostX(2) - opAmp.getPostX(0) - output.start,
+      markGaps,
+    };
+  });
+  expect(geometry.inputLead).toBeLessThan(30);
+  expect(geometry.outputLead).toBeLessThan(30);
+  for (const gaps of geometry.markGaps) {
+    expect(gaps).toHaveLength(2);
+    expect(Math.min(...gaps)).toBeGreaterThan(8);
+  }
 });
 
 test('live scalar wire current is solved before every accepted timestep callback',async({page})=>{

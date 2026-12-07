@@ -6,12 +6,13 @@ import { SiteFooter } from '../components/site-footer';
 import { PracticeTrackNav } from '../components/practice-track-nav';
 import { HdlProblemExplorer } from '../components/hdl-problem-explorer';
 import { HDL_CHALLENGES } from '@/lib/hdl-challenges';
+import { publicPageMetadata } from '@/lib/site-metadata';
 import styles from './page.module.css';
 
-export const metadata: Metadata = { title: 'Verilog & SystemVerilog problems', description: 'Practice digital design: write Verilog or SystemVerilog, run real Icarus testbenches and inspect logic waveforms.' };
+export const metadata: Metadata = publicPageMetadata('/hdl', 'Verilog & SystemVerilog problems', 'Practice digital design by writing HDL, running real Icarus testbenches, and inspecting logic waveforms.');
 export default function HdlPage() {
   const problems=HDL_CHALLENGES.map(({slug,title,topic,level,checks,description})=>({slug,title,topic,level,checks,description}));
-  return <><SiteHeader active="hdl"/><main className="page-main shell-wide">
+  return <><SiteHeader active="hdl" wide/><main className="page-main catalog-shell">
     <PracticeTrackNav active="hdl"/>
     <section className={styles.hero}><div className="eyebrow"><Braces size={15}/> HDL problem library</div><h1>Verilog &amp; SystemVerilog practice</h1><p>Read a hardware specification, write the module, then submit it to real testbench checks. Debug a failure in the console and follow the actual signals in the waveform viewer.</p><div className={styles.heroActions}><Link className="button button-dark" href="/hdl/word-multiplexer">Solve your first HDL problem <ArrowUpRight size={16}/></Link><Link className="button" href="/hdl/lab">Open HDL Lab</Link><Link className="button" href="/contribute?track=hdl">Submit a question</Link></div></section>
     <div className={styles.track}><span><Braces size={16}/>Code and test cases</span><span><CircuitBoard size={16}/>Real Icarus simulation</span><span><Waves size={16}/>Interactive VCD waveforms</span></div>

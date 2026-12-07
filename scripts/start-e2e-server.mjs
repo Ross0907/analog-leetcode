@@ -45,7 +45,7 @@ Object.assign(process.env, {
   WRANGLER_SEND_METRICS: "false",
   WRANGLER_WRITE_LOGS: "false",
   WRANGLER_LOG_PATH: resolve(runDirectory, "logs"),
-  MINIFLARE_REGISTRY_PATH: resolve(runDirectory, "registry"),
+  CLOUDFLARE_DEV_REGISTRY_PATH: resolve(runDirectory, "registry"),
 });
 
 try {

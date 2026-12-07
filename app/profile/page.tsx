@@ -11,7 +11,7 @@ import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Your profile", description: "Your saved AnaCode progress and design checks." };
+export const metadata: Metadata = { title: "Your profile", description: "Your saved AnaCode progress and design checks.", robots: { index: false, follow: false } };
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser("/profile");

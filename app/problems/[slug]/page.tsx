@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, CircleGauge, FlaskConical, ListChecks, Waves } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, CircleGauge, FlaskConical, ListChecks, Waves } from "lucide-react";
 import { challenges, getChallenge } from "../../../lib/challenges";
 import { challengeAssessment } from "../../../lib/challenge-assessment";
 import { solutionRankingMetrics } from "../../../lib/solution-ranking";
+import { publicPageMetadata } from "../../../lib/site-metadata";
 import { BrandMark } from "../../components/brand-mark";
 import { ChallengeWorkbench } from "../../components/challenge-workbench";
 import { ChallengeSplitWorkspace } from "../../components/challenge-split-workspace";
@@ -19,7 +20,9 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const challenge = getChallenge(slug);
-  return challenge ? { title: challenge.title, description: challenge.summary } : { title: "Problem not found" };
+  return challenge?.available
+    ? publicPageMetadata(`/problems/${challenge.slug}`, challenge.title, challenge.summary)
+    : { title: challenge?.title ?? "Problem not found", robots: { index: false, follow: false } };
 }
 
 export default async function ChallengePage({ params }: { params: Promise<{ slug: string }> }) {
@@ -60,10 +63,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ slug
 
       <ChallengeSplitWorkspace>
         <section className="brief-pane">
-          <div className="brief-tabs" role="tablist" aria-label="Problem information">
-            <button className="active" role="tab" aria-selected="true"><BookOpen size={15} /> Description</button>
-          </div>
-          <div className="brief-scroll">
+          <div className="brief-scroll" role="region" aria-label="Problem description">
             <div className="problem-kicker">PROBLEM {String(challenge.id).padStart(2, "0")} · {challenge.domain.toUpperCase()}</div>
             <h1>{challenge.title}</h1>
             <p className="problem-summary">{challenge.summary}</p>

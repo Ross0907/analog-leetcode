@@ -1,16 +1,42 @@
 import { isSameOriginAuthRequest, safeReturnPath, signInPath, validEmail, validNewPassword, type AuthMode } from "./auth-policy";
 import { createRequestSupabase, type RequestSupabase } from "./supabase/request.server";
+import { adaptD1RateLimitDatabase, consumeD1FixedWindow, hmacRateLimitSubject, pruneExpiredD1RateLimits, shouldPruneRateLimitBuckets } from "./grade-rate-limit.server";
 
 type ContextFactory = (request: Request) => Promise<RequestSupabase | null>;
 const ACTIONS = new Set(["signin", "signup", "google", "reset-password", "update-password", "signout"]);
 const MAX_FORM_BYTES = 16_384;
+const authLimits = {
+  signin: { scope: "authPassword", maxRequests: 20, windowMs: 60_000 },
+  signup: { scope: "authEmail", maxRequests: 6, windowMs: 60_000 },
+  "reset-password": { scope: "authEmail", maxRequests: 6, windowMs: 60_000 },
+} as const;
 
 function redirectResponse(request: Request, path: string) {
+  const origin = new URL(request.url).origin;
+  const destination = new URL(path, origin);
   return new Response(null, { status: 303, headers: {
-    location: new URL(path, new URL(request.url).origin).href,
+    location: destination.origin === origin ? destination.href : `${origin}/profile`,
     "cache-control": "private, no-store",
     "referrer-policy": "no-referrer",
   } });
+}
+
+async function checkAuthLimit(request: Request, action: string): Promise<"rate_limit" | "unavailable" | null> {
+  const connectingIp = request.headers.get("cf-connecting-ip");
+  if (connectingIp === null || !Object.hasOwn(authLimits, action)) return null;
+  const limit = authLimits[action as keyof typeof authLimits];
+  try {
+    const { env } = await import("cloudflare:workers");
+    const subjectHash = await hmacRateLimitSubject(connectingIp, env.RATE_LIMIT_HMAC_SECRET, limit.scope);
+    const database = adaptD1RateLimitDatabase(env.DB);
+    const nowMs = Date.now();
+    const decision = await consumeD1FixedWindow(database, { subjectHash, nowMs, windowMs: limit.windowMs, maxRequests: limit.maxRequests });
+    if (shouldPruneRateLimitBuckets(subjectHash)) await pruneExpiredD1RateLimits(database, nowMs);
+    return decision.allowed ? null : "rate_limit";
+  } catch (error) {
+    console.error("auth rate limiter unavailable", error instanceof Error ? error.name : "UnknownError");
+    return "unavailable";
+  }
 }
 
 function navigationResponse(location: string) {
@@ -67,6 +93,8 @@ export async function handleAuthAction(request: Request, action: string, createC
   // Google POST returns a destination for a separate top-level navigation.
   const respond = action === "google" ? navigationResponse : (path: string) => redirectResponse(request, path);
   if (!form) return respond(errorPath("invalid"));
+  const limited = await checkAuthLimit(request, action);
+  if (limited) return respond(errorPath(limited));
   const context = await createContext(request);
   if (!context) return respond(errorPath("configuration"));
   const finish = (path: string) => context.finish(respond(path));

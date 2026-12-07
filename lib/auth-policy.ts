@@ -15,7 +15,8 @@ export function safeReturnPath(value: unknown, fallback = "/profile"): string {
   try {
     const url = new URL(value, "https://anacode.invalid");
     const decodedUrl = new URL(decoded, "https://anacode.invalid");
-    if (url.origin !== "https://anacode.invalid" || decodedUrl.origin !== url.origin) return fallback;
+    if (url.origin !== "https://anacode.invalid" || decodedUrl.origin !== url.origin ||
+        url.pathname.startsWith("//") || decodedUrl.pathname.startsWith("//")) return fallback;
     // Password update is the one auth page allowed after a recovery callback.
     const reserved = /^(?:\/login(?:\/|$)|\/auth(?:\/|$)|\/(?:signin-with-chatgpt|signout-with-chatgpt|callback)(?:\/|$))/;
     if (decodedUrl.pathname !== "/auth/update-password" && reserved.test(decodedUrl.pathname)) return fallback;

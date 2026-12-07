@@ -20,18 +20,21 @@ import { SiteHeader } from "./components/site-header";
 import { SiteFooter } from "./components/site-footer";
 import { SchematicGlyph } from "./components/schematic-symbol";
 import { liveChallenges } from "../lib/challenges";
+import { homeDescription, homeTitle, publicPageMetadata, siteName, siteOrigin } from "../lib/site-metadata";
 
-export const metadata: Metadata = {
-  description: "Solve analog electronics challenges with bounded browser simulation and server-verified engineering constraints.",
-};
+export const metadata: Metadata = publicPageMetadata("/", homeTitle, homeDescription);
 
 const featured = liveChallenges.slice(0, 4);
+const siteIdentity = { "@context": "https://schema.org", "@type": "WebSite", name: siteName, url: siteOrigin + "/" };
 
 export default function Home() {
   return (
     <>
       <SiteHeader />
       <main>
+        <script type="application/ld+json">
+          {JSON.stringify(siteIdentity)}
+        </script>
         <section className="hero shell">
           <div className="hero-copy">
             <div className="eyebrow"><span className="live-dot" /> Interactive electronics practice</div>

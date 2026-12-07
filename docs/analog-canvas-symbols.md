@@ -30,8 +30,8 @@ an otherwise two-connection wire does not add a dot. Junctions use a three-unit
 radius. Selecting a component no
 longer fills its terminal locations with circles.
 
-Artwork is uniformly scaled and rotated, with reflection for reversed native
-terminal orientation. Two-terminal bodies retain canonical size regardless of
+Artwork is scaled and rotated, with reflection for reversed native terminal
+orientation. Two-terminal bodies retain canonical size regardless of
 longer authored lead spans; only spans shorter than the source pin spacing
 shrink uniformly. The selected `inductor-compact` has the same 40-unit pin span
 as the resistor. BJT/MOS display fitting leaves clearance between the
@@ -55,13 +55,14 @@ fitting uses the full available native pin pitch (without the previous extra
 direction, including after rotation or reflection; the body is not shifted toward
 the base and no sideways terminal stubs are added. The original native posts remain
 fixed, with the catalog's own collector/emitter clearance intact.
-The exact upstream `opamp-wide` definition has
-40-unit input pitch: a uniform .8 scale matches CircuitJS's normal 32-unit
-signed input pitch. Its two input leads stay straight at every rotation and
-flip; the output is the third and only remaining electrical terminal. Authored
-op-amps too short to fit this unchanged body retain native rendering rather
-than bending their leads through it. Ground always faces down the page;
-only its non-electrical endpoint is normalized, preserving its connected post.
+The wide op-amp keeps the catalog height fitted to the native input pitch and
+widens along the signal direction when space allows. The wider triangle shortens
+the visible leads, and both polarity marks sit farther inside the input edge.
+The adapter keeps the input and output leads straight through rotation and
+flipping, with the same stroke width as the connected wires. Compact spans
+fit the body between the posts, with native rendering as the fallback for
+extremely short spans. Ground always faces down the page and retains its
+connected post.
 The renderer reads the latest editor theme after asynchronous assets finish
 loading, so dark paper cannot retain light-theme ink. Native vertical net-label
 tethers and text shift aside when their presentation would overlap a nearby

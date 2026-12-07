@@ -55,6 +55,9 @@ test('one native angle selector applies rotation without a stale checkbox overwr
   expect(await angle(page)).toBe(90);await expect.poll(()=>page.evaluate(()=>(window as NativeWindow).labelInk?.angle)).toBe(90);
   await dialog.getByRole('button',{name:'OK',exact:true}).click();expect(await angle(page)).toBe(90);
   await page.keyboard.press('Control+z');await expect.poll(()=>angle(page)).toBe(270);
+  // Redo refits the imported circuit. Only the next paint has the new click position.
+  await expect.poll(()=>page.evaluate(()=>(window as NativeWindow).labelInk?.angle)).toBe(270);
+  await page.evaluate(()=>{(window as NativeWindow).labelInk=undefined;});
   await page.keyboard.press('Control+y');await expect.poll(()=>angle(page)).toBe(90);
   await expect.poll(()=>page.evaluate(()=>(window as NativeWindow).labelInk?.angle)).toBe(90);
   const rotated=await page.evaluate(()=>(window as NativeWindow).labelInk!);await page.mouse.dblclick(rotated.x,rotated.y);

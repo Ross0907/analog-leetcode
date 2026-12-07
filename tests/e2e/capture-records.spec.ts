@@ -7,6 +7,8 @@ import type { CircuitJsApi } from '../../lib/circuitjs';
 test('paused edits analyze fresh nodes and run SPICE without cancelling the prepared result', async ({page}) => {
   await page.goto('/problems/precision-voltage-divider');
   const workspace=page.getByRole('region',{name:'CircuitJS schematic and simulation workspace',exact:true});
+  // This test takes ownership of native solver time after the starter capture.
+  await expect(workspace.locator('p[role="status"]')).toContainText('Captured', {timeout:45000});
   await expect(workspace.getByRole('button',{name:'Capture all probes',exact:true})).toBeEnabled({timeout:45000});
   const native=page.frameLocator('iframe[title="CircuitJS schematic editor"]');
   const paused=await native.locator('body').evaluate(()=>{

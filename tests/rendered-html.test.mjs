@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { readFile, readdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import test, { after, before } from "node:test";
 import { createTestHarness } from "wrangler";
@@ -34,7 +36,7 @@ test("renders the finished AnaCode landing page with security headers", async ()
   const nonce = csp.match(/script-src[^;]*'nonce-([^']+)'/)?.[1];
   assert.ok(nonce, "the HTML response must carry a per-response script nonce");
   const html = await response.text();
-  assert.match(html, /<title>AnaCode — Practice electronics by designing circuits<\/title>/i);
+  assert.equal(html.match(/<title>([^<]*)<\/title>/i)?.[1], "AnaCode - Practice electronics by designing circuits");
   assert.match(html, /Learn circuit design by/);
   assert.match(html, /Specifications, not multiple choice/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/i);
@@ -66,6 +68,7 @@ test("only the native editor runtime receives the GWT scripting policy", async (
   const response = await app.fetch("https://anacode.example/embedded/circuitjs/circuitjs.html?running=false");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
+  assert.match(response.headers.get("permissions-policy"), /camera=\(\), microphone=\(\)/);
   const csp = response.headers.get("content-security-policy");
   assert.match(csp, /frame-ancestors 'self'/);
   assert.match(csp, /script-src 'self' 'unsafe-inline' 'unsafe-eval'/);
@@ -77,7 +80,7 @@ test("HDL routes retain app security while local tools receive a bounded same-or
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.match(await page.text(), /HDL workbench/);
-  for (const path of ["/embedded/hdl/viewer/index.html", "/hdl/runner.worker.js"]) {
+  for (const path of ["/embedded/hdl/viewer/index.html", "/hdl/runner.worker.js", "/hdl/elaborate.worker.js", "/hdl/yosys/bundle.js"]) {
     const response = await app.fetch(`https://anacode.example${path}`);
     assert.equal(response.status, 200);
     const csp = response.headers.get("content-security-policy");
@@ -85,7 +88,31 @@ test("HDL routes retain app security while local tools receive a bounded same-or
     assert.doesNotMatch(csp, /script-src[^;]*'unsafe-(?:inline|eval)'/);
     assert.match(csp, /connect-src 'self' blob:/);
     assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(response.headers.get("origin-agent-cluster"), "?1");
   }
+});
+
+test("built SPICE workers receive their own static content security policy", async () => {
+  const files = await readdir(new URL("../dist/client/_next/static/workers/", import.meta.url));
+  const script = files.find(path => path.endsWith(".js"));
+  assert.ok(script, "the production build must include the SPICE worker");
+  const response = await app.fetch(`https://anacode.example/_next/static/workers/${script}`);
+  assert.equal(response.status, 200);
+  const policy = response.headers.get("content-security-policy");
+  assert.match(policy, /default-src 'none'/);
+  assert.match(policy, /script-src 'self' 'wasm-unsafe-eval'/);
+  assert.match(policy, /connect-src 'self';/);
+  const scriptText = await response.text();
+  assert.ok(!scriptText.includes("data:application/wasm;base64,"));
+  const wasmPath = scriptText.match(/\/_next\/static\/workers\/ngspice-[0-9a-f]{16}\.wasm/)?.[0];
+  assert.ok(wasmPath, "the production worker must reference the same-origin solver");
+  const wasm = await app.fetch(new URL(wasmPath, "https://anacode.example"));
+  assert.equal(wasm.status, 200);
+  assert.match(wasm.headers.get("content-type") ?? "", /^application\/wasm\b/);
+  const manifest = JSON.parse(await readFile(new URL("../docs/simulator-artifact-manifest.json", import.meta.url), "utf8"));
+  const bytes = new Uint8Array(await wasm.arrayBuffer());
+  assert.equal(bytes.length, manifest.embeddedWasm.bytes);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), manifest.embeddedWasm.sha256);
 });
 
 test("auth callbacks preserve no-referrer through the Worker response wrapper", async () => {
@@ -93,6 +120,30 @@ test("auth callbacks preserve no-referrer through the Worker response wrapper", 
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   assert.match(response.headers.get("cache-control"), /no-store/);
+});
+
+test("email auth actions share a visitor limit before contacting the provider", async () => {
+  const origin = "https://anacode.example";
+  const requestAction = async (action, address) => {
+    const response = await app.fetch(`${origin}/auth/actions/${action}`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { origin, "cf-connecting-ip": address, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ email: "test@example.test" }),
+    });
+    assert.equal(response.status, 303);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    return new URL(response.headers.get("location")).searchParams.get("error");
+  };
+  const address = "203.0.113.44";
+  const results = [];
+  for (let index = 0; index < 13; index++) {
+    results.push(await requestAction(index % 2 === 0 ? "signup" : "reset-password", address));
+  }
+  assert.equal(results[0], "configuration");
+  assert.ok(results.includes("rate_limit"));
+  assert.equal(await requestAction("signin", address), "configuration");
+  assert.equal(await requestAction("reset-password", "203.0.113.45"), "configuration");
 });
 
 test("the auth proxy refreshes an expired session for the current page and browser", async (t) => {

@@ -5,19 +5,18 @@ import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
 import { ProblemExplorer } from "../components/problem-explorer";
 import { PracticeTrackNav } from '../components/practice-track-nav';
+import { publicPageMetadata } from "../../lib/site-metadata";
 
-export const metadata: Metadata = {
-  title: "Analog circuit problems",
-  description: "Practice DC, AC, semiconductor, op-amp, and mixed-signal circuit design.",
-};
+export const metadata: Metadata = publicPageMetadata("/problems", "Analog circuit problems",
+  "Practice DC, AC, transistor, op-amp, and mixed-signal circuit design with interactive schematics and waveform measurements.");
 
 export default function ProblemsPage() {
   return (
     <>
-      <SiteHeader active="problems" />
+      <SiteHeader active="problems" wide />
       <main className="page-main">
-        <div className="shell"><PracticeTrackNav active="analog"/></div>
-        <section className="catalog-hero shell">
+        <div className="catalog-shell catalog-tracks"><PracticeTrackNav active="analog"/></div>
+        <section className="catalog-shell catalog-hero">
           <div>
             <div className="eyebrow"><CircuitBoard size={15} /> Challenge library</div>
             <h1>Analog circuit problems</h1>
@@ -29,7 +28,7 @@ export default function ProblemsPage() {
             <Link className="button button-small button-dark" href="/problems/new"><FileJson2 size={15} /> Author a template</Link>
           </div>
         </section>
-        <section className="shell catalog-section">
+        <section className="catalog-shell catalog-section">
           <ProblemExplorer />
         </section>
       </main>

@@ -1,4 +1,5 @@
 import { expect,test } from '@playwright/test';
+import { serveCircuitModule } from '../fixtures/browser-circuit-module';
 import type {CircuitJsApi} from '../../lib/circuitjs';
 
 test('Settings persist and plotted limits, X zoom and click reset agree',async({page})=>{
@@ -115,9 +116,10 @@ test('HDL follows instance paths through real parameterized nested modules',asyn
   await expect(bubble).toBeVisible();
   const bypass=schematic.getByLabel('both, 1 bit',{exact:true}).locator('path.react-flow__edge-path');
   await expect.poll(()=>bypass.evaluate((wire:SVGPathElement)=>{
-    const obstacle=wire.closest('.react-flow')!.querySelector('[data-symbol="not"]')!.getBoundingClientRect();
-    const transform=wire.getScreenCTM()!;
+    const obstacle=wire.closest('.react-flow')?.querySelector('[data-symbol="not"]')?.getBoundingClientRect();
+    const transform=wire.getScreenCTM();
     const length=wire.getTotalLength();
+    if (!obstacle || !transform || length === 0) return null;
     return Array.from({length:101},(_,index)=>wire.getPointAtLength(length*index/100).matrixTransform(transform))
       .some(({x,y})=>x>obstacle.left+2 && x<obstacle.right-2 && y>obstacle.top+2 && y<obstacle.bottom-2);
   })).toBe(false);
@@ -139,15 +141,16 @@ test('HDL follows instance paths through real parameterized nested modules',asyn
 });
 
 test('every high-pass output wire resolves to the same canonical SPICE net',async({page})=>{
+  const modulePath = await serveCircuitModule(page, 'circuitjs-analysis');
   await page.goto('/problems/rc-high-pass');await expect(page.getByRole('button',{name:'Run AC sweep',exact:true})).toBeEnabled({timeout:45000});
   const frame=page.frameLocator('iframe[title="CircuitJS schematic editor"]');
-  const result=await frame.locator('canvas').first().evaluate(async()=>{
+  const result=await frame.locator('canvas').first().evaluate(async(_canvas, modulePath)=>{
     const api=(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1;api.ensureAnalyzed?.();
-    const modulePath='/lib/circuitjs-analysis.ts';const {circuitJsAnalysis}=await import(modulePath);
+    const {circuitJsAnalysis}=await import(modulePath);
     const compiled=circuitJsAnalysis(api,{type:'ac-sweep',startHz:10,stopHz:100000});
     const out=api.getElements().find(e=>e.getType()==='LabeledNodeElm'&&e.getLabelName()==='out')!.getNodeId(0);
     return compiled.voltageBindings.filter((b:{element:ReturnType<CircuitJsApi['getElements']>[number];post:number})=>b.element.getNodeId(b.post)===out).map((b:{expression:string})=>b.expression);
-  });
+  }, modulePath);
   expect(result.length).toBeGreaterThan(2);expect(new Set(result)).toEqual(new Set(['V(out)']));
 });
 

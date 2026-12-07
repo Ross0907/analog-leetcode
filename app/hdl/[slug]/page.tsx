@@ -1,13 +1,17 @@
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { HDL_CHALLENGES } from '@/lib/hdl-challenges';
+import { publicPageMetadata } from '@/lib/site-metadata';
 import { SiteHeader } from '../../components/site-header';
 import { HdlWorkspace } from '../../components/hdl-workspace';
 import styles from './workspace-page.module.css';
 
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}) {
   const {slug}=await params;
-  return {title:HDL_CHALLENGES.find(c=>c.slug===slug)?.title??'HDL Lab'};
+  const challenge = HDL_CHALLENGES.find(c => c.slug === slug);
+  return challenge
+    ? publicPageMetadata(`/hdl/${challenge.slug}`, challenge.title, challenge.description)
+    : { title: 'HDL problem unavailable', robots: { index: false, follow: false } };
 }
 export default async function HdlProblemPage({params}:{params:Promise<{slug:string}>}) {
   const {slug}=await params;

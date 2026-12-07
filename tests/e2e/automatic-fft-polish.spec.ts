@@ -63,7 +63,11 @@ for (const engine of ['native', 'ngspice']) test(`${engine} FFT automatically ca
  const end=await fft.getAttribute('data-record-end');await work.getByRole('button',{name:'Oscilloscope',exact:true}).click();await work.getByRole('button',{name:'Spectrum',exact:true}).click();
  await expect(fft).toHaveAttribute('data-record-end',end!);await expect(work.getByRole('button',{name:'Capture all probes',exact:true})).toBeEnabled();
  await fft.getByLabel('Detect and label peaks').uncheck();await expect(fft.getByLabel('Detected FFT peaks')).toHaveCount(0);await fft.getByLabel('Detect and label peaks').check();
- await fft.getByLabel('FFT capture quality').selectOption('short');await expect(fft).toHaveAttribute('data-fft-used','8192',{timeout:60000});await expect(fft.getByLabel('FFT capture quality')).toBeEnabled({timeout:60000});expect(Number(await fft.getAttribute('data-bin-width'))).toBeGreaterThan(190);
+ await fft.getByLabel('FFT capture quality').selectOption('short');
+ await expect(fft).toHaveAttribute('data-fft-used','8192',{timeout:60000});
+ // The requested FFT length changes before the solver delivers its shorter record.
+ await expect.poll(async () => Number(await fft.getAttribute('data-bin-width')), {timeout:60000}).toBeGreaterThan(190);
+ await expect(fft.getByLabel('FFT capture quality')).toBeEnabled({timeout:60000});
  await expect(fft.getByLabel('FFT capture quality')).toHaveValue('short');await fft.screenshot({path:test.info().outputPath('fft-short.png')});expect(errors).toEqual([]);
 });
 

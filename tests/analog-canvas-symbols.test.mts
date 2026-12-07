@@ -132,14 +132,22 @@ test('every symbol outline matches the native wire pen after fitting', () => {
   } finally { if(original)Object.assign(globalThis,{Path2D:original});else Reflect.deleteProperty(globalThis,'Path2D'); }
 });
 
-test('actual wide op-amp has straight signed input leads through rotation, flip and native span changes', () => {
-  for (const span of [64,80,128,240]) for (const flip of [1,-1]) for (const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
+test('wide op-amp shortens its leads without moving or swapping native posts', () => {
+  const source = manifest.symbols['opamp-wide'];
+  const body = source.primitives.find((primitive: { kind: string }) => primitive.kind === 'path').bounds;
+  for (const span of [32,48,64,80,128,176,240]) for (const flip of [1,-1]) for (const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
     const posts = [[0,-16*flip],[0,16*flip],[span,0]].map(([x,y]) => ({x:x*Math.cos(angle)-y*Math.sin(angle),y:x*Math.sin(angle)+y*Math.cos(angle)}));
     const element = {getType:()=> 'OpAmpElm',getPostCount:()=>3,getPostX:(p:number)=>posts[p].x,getPostY:(p:number)=>posts[p].y};
     const definition=analogSymbolDefinition(element), placed=analogPlacement(manifest.symbols[definition[0]],definition,element);
     assert(placed);
     assert.equal(definition[0],'opamp-wide');
-    assert(Math.abs(Math.hypot(placed.matrix[0],placed.matrix[1])-.8)<1e-10);
+    assert.deepEqual(placed.posts, posts);
+    const axialScale = Math.hypot(placed.matrix[0], placed.matrix[1]);
+    const heightScale = Math.hypot(placed.matrix[2], placed.matrix[3]);
+    assert(Math.abs(heightScale - .8) < 1e-10, 'The body must keep its original height.');
+    if (span >= 64) assert(axialScale > heightScale, 'A wider body shortens both input leads and the output lead.');
+    assert(body.width * axialScale < span, 'The body must leave room for the leads.');
+    assert(body.width * axialScale < 2 * body.height * heightScale, 'Long spans must not produce an excessively wide body.');
     const drawn=placed.pins.map((pin:{x:number;y:number}) => ({x:placed.matrix[0]*pin.x+placed.matrix[2]*pin.y+placed.matrix[4],y:placed.matrix[1]*pin.x+placed.matrix[3]*pin.y+placed.matrix[5]}));
     assert(Math.hypot(drawn[0].x-posts[0].x,drawn[0].y-posts[0].y) < Math.hypot(drawn[0].x-posts[1].x,drawn[0].y-posts[1].y));
     for(const index of [0,1]) {
@@ -148,7 +156,28 @@ test('actual wide op-amp has straight signed input leads through rotation, flip 
     }
     const outputProjection=drawn[2].x*Math.cos(angle)+drawn[2].y*Math.sin(angle);
     assert(outputProjection > 0 && outputProjection <= span+1e-6);
+    assert(Math.abs(drawn[2].x * Math.sin(angle) - drawn[2].y * Math.cos(angle)) < 1e-10);
   }
+});
+
+test('wide op-amp polarity marks clear the input edge and remain inside the triangle', () => {
+  const source = manifest.symbols['opamp-wide'];
+  const original = JSON.stringify(source);
+  const primitives = analogPrimitives(source);
+  const body = primitives.find((primitive: { kind: string }) => primitive.kind === 'path').bounds;
+  const marks = primitives.filter((primitive: { part?: string }) => primitive.part?.includes('input-polarity'));
+  assert.equal(marks.length, 3);
+  for (const { from, to } of marks) {
+    for (const point of [from, to]) {
+      const inset = point.x - body.x;
+      const sideHeight = (body.height / 2) * (1 - inset / body.width);
+      assert(inset >= 8, 'The mark must clear the input edge.');
+      assert(Math.abs(point.y) + 4 < sideHeight, 'The mark must clear the sloping outline.');
+    }
+  }
+  assert(marks.filter((mark: { part: string }) => mark.part === 'input-polarity').every((mark: { from: { y: number } }) => mark.from.y > 0));
+  assert(marks.find((mark: { part: string }) => mark.part === 'upright-input-polarity-negative').from.y < 0);
+  assert.equal(JSON.stringify(source), original);
 });
 
 test('R/C/L/source body scale is fixed at canonical size with uniformly extended terminal spans',()=>{

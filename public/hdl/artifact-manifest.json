@@ -168,8 +168,8 @@
     },
     {
       "path": "viewer/bridge.js",
-      "bytes": 5521,
-      "sha256": "1154edeeaa4c3f07825816407fb4d156c3254a5679365ffe0c83ad58fc3b46ba"
+      "bytes": 6296,
+      "sha256": "58135f8896b721a94a966d17866c1710cb1ce11f57828f4131296006b404abbc"
     },
     {
       "path": "viewer/index.html",
@@ -183,8 +183,8 @@
     },
     {
       "path": "viewer/presentation-patch.json",
-      "bytes": 762,
-      "sha256": "859803e3e6a3c2c7c3c7290a3a82f9f7770cde5d36d7828b92a8fa2061288b56"
+      "bytes": 836,
+      "sha256": "3aa14abe227508808291d073f7bedb061b0bfe4b25fed68e80f93642de287cde"
     },
     {
       "path": "viewer/signal-values.mjs",
@@ -193,8 +193,8 @@
     },
     {
       "path": "viewer/source/patch-vcdrom.mjs",
-      "bytes": 3318,
-      "sha256": "3433ffd1e54f5afe6b6b2653662232858d2bd87cd5de9a2259ee737a5f48d8d4"
+      "bytes": 3613,
+      "sha256": "71a6dc21456455ff9096ab34e262d366fc9456fff4a41df5371ecdd41191c9ff"
     },
     {
       "path": "viewer/source/vcdrom-1.6.0.js.gz",
@@ -208,8 +208,8 @@
     },
     {
       "path": "viewer/vcdrom.js",
-      "bytes": 1150302,
-      "sha256": "c71c8a7198caef6a0a09467aa252a377f1168378dda3a62d5307627a7f459b36"
+      "bytes": 1150245,
+      "sha256": "54ff2a401739714e4aff0ce211a8a6d9f15fde4abd5f7d7945a329873949cc05"
     },
     {
       "path": "viewer/viewer-shell.js",

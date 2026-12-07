@@ -90,7 +90,9 @@ test('HDL waveform values use the real cursor sample with radix, analog, themes 
   await expect(viewer.getByLabel('Waveform cursor time')).not.toContainText('-');
   expect(await viewer.locator('.wd-view').evaluate(node=>getComputedStyle(node).clipPath)).toContain('inset');
   await page.setViewportSize({width:390,height:844});
-  expect(await timeline.evaluate(node=>{const side=node.querySelector('.signal-pane')!.getBoundingClientRect();return side.width<node.clientWidth*.6;})).toBeTruthy();
+  await expect.poll(() => timeline.evaluate(node =>
+    node.querySelector('.signal-pane')!.getBoundingClientRect().width / node.clientWidth
+  )).toBeLessThan(.6);
   await page.screenshot({path:'artifacts/qa/hdl-viewer-mobile.png'});
   await signal.click({button:'right'});
   expect(await viewer.getByRole('menu').evaluate(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.top>=0&&box.right<=innerWidth&&box.bottom<=innerHeight;})).toBeTruthy();
@@ -122,5 +124,12 @@ test('HDL viewer handles zero-time values and scrolls signal rows without moving
   await expect(page.getByLabel('Value of tb.markup',{exact:true})).toHaveText('"<g/>"');
   await expect(page.locator('.wd-values title')).toHaveText('"<g/>"');
   await expect(page.locator('.wd-values title g')).toHaveCount(0);
+  const input = page.locator('input[type="file"][accept=".vcd"]');
+  await input.setInputFiles({ name: 'large.vcd', mimeType: 'text/plain', buffer: Buffer.alloc(8 * 1024 * 1024 + 1, 32) });
+  await expect(page.getByRole('alert')).toHaveText('Choose a nonempty VCD file up to 8 MiB.');
+  await expect(page.getByLabel('Value of tb.markup', { exact: true })).toBeVisible();
+  await input.setInputFiles({ name: 'constant.vcd', mimeType: 'text/plain', buffer: Buffer.from(constant) });
+  await expect(page.getByLabel('Value of tb.flag', { exact: true })).toHaveText('1');
+  await expect(page.getByRole('alert')).toBeHidden();
   expect(errors).toEqual([]);
 });

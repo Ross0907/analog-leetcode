@@ -24,9 +24,11 @@ replace('if(vPre||mPre){if(xPre>width', 'if(vPre||mPre||lane.format?.anacodeRadi
 replace('["title",txtOrig],txtShort]', '["title",globalThis.AnacodeVcdrom?.escapeSvgText(txtOrig)??txtOrig],globalThis.AnacodeVcdrom?.escapeSvgText(txtShort)??txtShort]');
 // A legal zero-duration VCD still has an operating value; do not divide by zero.
 replace('deso.tgcd=tgcd,deso.t0=', 'deso.tgcd=tgcd||1,deso.t0=');
+// Await the embedded viewer's bounded input instead of installing the public demo importers.
+replace('console.log("vcdPath is function");const context=vcdPath(handler);console.log(context)', 'return await vcdPath(handler)');
 const banner='/* VCDrom 1.6.0 (MIT), WaveDrom contributors. AnaCode presentation hooks: source/patch-vcdrom.mjs. */\n';
 writeFileSync(join(directory,'vcdrom.js'),banner+source);
 const ownSource=readFileSync(new URL(import.meta.url));
 writeFileSync(join(directory,'source/patch-vcdrom.mjs'),ownSource);
-writeFileSync(join(directory,'presentation-patch.json'),JSON.stringify({upstream:'VCDrom 1.6.0',license:'MIT',input:'source/vcdrom-1.6.0.js.gz',inputSha256:hash(input),patch:'source/patch-vcdrom.mjs',patchSha256:hash(ownSource),outputSha256:hash(banner+source),changes:['Expose existing parsed lanes and native viewport to the local presentation adapter','Native digital draw skips lanes explicitly shown as analog numeric traces','Use theme palette and selected value radix in native waveform labels','Escape ASCII SVG labels after native truncation','Keep zero-duration VCD operating values finite']},null,2)+'\n');
+writeFileSync(join(directory,'presentation-patch.json'),JSON.stringify({upstream:'VCDrom 1.6.0',license:'MIT',input:'source/vcdrom-1.6.0.js.gz',inputSha256:hash(input),patch:'source/patch-vcdrom.mjs',patchSha256:hash(ownSource),outputSha256:hash(banner+source),changes:['Expose existing parsed lanes and native viewport to the local presentation adapter','Native digital draw skips lanes explicitly shown as analog numeric traces','Use theme palette and selected value radix in native waveform labels','Escape ASCII SVG labels after native truncation','Keep zero-duration VCD operating values finite','Await the embedded input reader without enabling demo import paths']},null,2)+'\n');
 console.log('VCDrom presentation hooks applied to the verified upstream bundle.');

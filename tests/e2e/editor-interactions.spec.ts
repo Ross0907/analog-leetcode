@@ -36,18 +36,26 @@ test('native branching splits a wire, preserves its electrical node, and support
   const frame = await nativeEditor(page);
   await page.getByLabel('Workspace layout', { exact: true }).selectOption('tabs');
   await page.getByRole('button', { name: 'Schematic', exact: true }).click();
+  // The starter capture may complete after the learner has opened the schematic.
+  await expect(editorStatus(page)).toContainText('Captured', { timeout: 45_000 });
+  await expect(page.getByRole('button', { name: 'Schematic', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await frame.locator('canvas').scrollIntoViewIfNeeded();
   await frame.locator('canvas').focus();
   // Focus/scroll and the layout change must settle before projecting native coordinates.
   await frame.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   const before = await frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().length);
-  const start = await point(page, frame, 240, 112);
-  const end = await point(page, frame, 240, 176);
-  await page.keyboard.press('w');
-  await expect(frame.locator('canvas')).toHaveCSS('cursor', 'crosshair');
-  await page.mouse.click(start.x, start.y);
-  await page.mouse.move(end.x, end.y, { steps: 8 }); await page.mouse.click(end.x, end.y);
+  const canvas = frame.locator('canvas');
+  const onCanvas = (x: number, y: number) => frame.evaluate(({ x, y }) => {
+    const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    return { x: api.screenX(x), y: api.screenY(y) };
+  }, { x, y });
+  await canvas.press('w');
+  await expect(canvas).toHaveCSS('cursor', 'crosshair');
+  await canvas.click({ position: await onCanvas(240, 112) });
+  await canvas.hover({ position: await onCanvas(240, 176) });
+  await canvas.click({ position: await onCanvas(240, 176) });
   await page.keyboard.press('Escape');
   await expect.poll(() => frame.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getElements().length)).toBeGreaterThan(before);
   const branchVoltage = () => frame.evaluate(() => {
@@ -109,7 +117,7 @@ test('grading reads fresh native electrical values and connectivity', async ({ p
   await page.goto('/problems/precision-voltage-divider'); const frame = await nativeEditor(page);
   await page.getByLabel('Workspace layout', { exact: true }).selectOption('tabs');
   await page.getByRole('button', { name: 'SPICE settings', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Oscilloscope & FFT', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Instruments', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('SPICE analysis source', { exact: true })).toHaveValue('schematic');
   await page.getByLabel('Schematic analysis type', { exact: true }).selectOption('operating-point');
   await page.getByRole('button', { name: 'Run simulation', exact: true }).click();

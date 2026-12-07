@@ -1,6 +1,8 @@
 const RATE_SUBJECT_CONTEXTS = {
   grade: "anacode-grade-v2:",
   contribution: "anacode-contribution-v1:",
+  authPassword: "anacode-auth-password-v1:",
+  authEmail: "anacode-auth-email-v1:",
 } as const;
 const MINIMUM_HMAC_SECRET_BYTES = 32;
 

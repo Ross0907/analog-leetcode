@@ -11,7 +11,7 @@ test("parts-only practice cannot simulate or submit an unwired reference solutio
     await expect(workspace.getByText("Connect the supplied parts to build the starter circuit.")).toBeVisible();
     await expect(workspace.getByText(/ground symbols|source −/).first()).toBeVisible();
     await workspace.getByRole("button", { name: "SPICE settings", exact: true }).click();
-    await expect(workspace.getByRole("button", { name: "Oscilloscope & FFT", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(workspace.getByRole("button", { name: "Instruments", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("combobox", { name: "SPICE analysis source", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Run simulation", exact: true }).click();
     await expect(workspace.getByRole("alert")).toContainText(/wire|not connected|output junction/i);
@@ -34,7 +34,7 @@ test("converter lesson connects its block explanation to named comparator probes
   await expect(blocks).toBeVisible();
   await expect(blocks.getByText("Encoder", { exact: true })).toBeVisible();
   await expect(blocks.getByRole("list", { name: "Signal connections" }).getByRole("listitem")).toHaveCount(3);
-  await workspace.getByRole("button", { name: "Oscilloscope & FFT", exact: true }).click();
+  await workspace.getByRole("button", { name: "Instruments", exact: true }).click();
   await workspace.locator("details > summary").filter({ hasText: "Probes & capture settings" }).click();
   for (const label of ["V(vin)", "V(t1)", "V(t2)", "V(t3)"]) await expect(workspace.getByRole("checkbox", { name: `Enable ${label}`, exact: true })).toBeChecked();
   await page.setViewportSize({ width: 600, height: 900 });
@@ -46,6 +46,8 @@ test("converter lesson connects its block explanation to named comparator probes
 test("the sample-and-hold switch uses its control voltage to open and close", async ({ page }) => {
   await page.goto('/problems/sample-hold-droop');
   const workspace = page.getByRole('region', { name: 'CircuitJS schematic and simulation workspace', exact: true });
+  // The starter capture temporarily owns the timestep and solver callbacks.
+  await expect(workspace.locator('p[role="status"]')).toContainText('Captured', { timeout: 45000 });
   await expect(workspace.getByRole('button', { name: 'Add analog switch', exact: true })).toBeEnabled({ timeout: 45000 });
   await workspace.getByText('Analog switch controls', { exact: true }).click();
   await expect(workspace.getByText(/Drive CTRL with a clock or a logic input/)).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { serveCircuitModule } from '../fixtures/browser-circuit-module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { Simulation } from 'eecircuit-engine';
 import { challenges } from '../../lib/challenges';
@@ -17,7 +18,10 @@ test.use({ video: 'off' });
 test('every lesson produces honest finite FFTs from its actual native graph and ngspice transient', async ({ page }) => {
   test.setTimeout(480000);
   const simulator = new Simulation(); await simulator.start();
-  await page.goto('/circuitjs/circuitjs.html?running=false&hideSidebar=true');
+  const modulePath = await serveCircuitModule(page, 'circuitjs');
+  // Supply an inline empty circuit so the default example cannot finish loading
+  // over the first lesson while a native capture is in progress.
+  await page.goto('/circuitjs/circuitjs.html?running=false&hideSidebar=true&cct=%24%201%200.000001%2010%2050%205%2050');
   await page.waitForFunction(() => Boolean((window as unknown as { CircuitJS1?: AdvancedCircuitJsApi }).CircuitJS1?.setSourceWaveform));
   const report: { slug: string; error?: string; native?: unknown; ngspice?: unknown }[] = [];
   const summarize = (payload: SimulationPayload) => {
@@ -51,7 +55,8 @@ test('every lesson produces honest finite FFTs from its actual native graph and 
       const commands: { index: number; kind: string; data: string; repeat: number }[] = [];
       const bridge = { setSourceWaveform: (index: number, kind: string, data: string, repeat: number) => { commands.push({ index, kind, data, repeat }); return null; } } as unknown as CircuitJsApi;
       for (const [index, source] of Object.entries(settings.sourceOverrides ?? {})) applyNativeSource(bridge, Number(index), source, settings.duration);
-      const native = await page.evaluate(async ({ circuit, settings, commands, probes }) => {
+      const native = await page.evaluate(async ({ circuit, settings, commands, probes, modulePath }) => {
+        const { captureCircuitJs } = await import(modulePath);
         const api = (window as unknown as { CircuitJS1: AdvancedCircuitJsApi }).CircuitJS1;
         api.importCircuit(circuit, false);
         for (const command of commands) { const issue = api.setSourceWaveform(command.index, command.kind as 'dc' | 'sine' | 'pwl', command.data, command.repeat); if (issue) throw Error(issue); }
@@ -61,10 +66,9 @@ test('every lesson produces honest finite FFTs from its actual native graph and 
           if (!element) throw Error('Missing native label ' + name);
           return { id: name, name: `V(${name})`, kind: 'voltage' as const, element, post: 0, enabled: true, color: ['#19a7ce', '#e5ae36'][index % 2]! };
         });
-        const modulePath = '/lib/circuitjs.ts', { captureCircuitJs } = await import(modulePath);
         const payload = await captureCircuitJs(api, active, settings.duration, settings.samples, { restart: true }).result as SimulationPayload;
         return { payload, elements: api.getElements().map(element => ({ type: element.getType(), dump: element.exportElement(), nodes: Array.from({ length: element.getPostCount() }, (_, post) => element.getNodeId(post)), xs: Array.from({ length: element.getPostCount() }, (_, post) => element.getPostX(post)), ys: Array.from({ length: element.getPostCount() }, (_, post) => element.getPostY(post)), label: element.getType() === 'LabeledNodeElm' ? element.getLabelName() : '' })) };
-      }, { circuit: variant.circuit!, settings, commands, probes: challenge.recommendedProbes ?? [challenge.probe] });
+      }, { circuit: variant.circuit!, settings, commands, probes: challenge.recommendedProbes ?? [challenge.probe], modulePath });
       const elements = native.elements.map(element => ({ getType: () => element.type, exportElement: () => element.dump, getNodeId: (post: number) => element.nodes[post], getPostX: (post: number) => element.xs[post], getPostY: (post: number) => element.ys[post], getPostCount: () => element.nodes.length, getLabelName: () => element.label } as CircuitJsElement));
       const generated = circuitJsAnalysis({ getElements: () => elements, getStopMessage: () => null } as unknown as CircuitJsApi, settings);
       simulator.setNetList(generated.deck);
