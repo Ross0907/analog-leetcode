@@ -518,20 +518,43 @@ replace('JSInterface.java', '    String getTheme()', `    int stepSimulation(int
         } finally { anacodeEnsuringAnalysis = false; }
     }
     int getCircuitRevision() { return app.anacodeCircuitRevision; }
+    void addCompactLead(Point original, Point terminal) {
+        if (original.x == terminal.x && original.y == terminal.y) return;
+        WireElm wire = new WireElm(original.x, original.y);
+        wire.x2 = terminal.x; wire.y2 = terminal.y; wire.setPoints();
+        app.elmList.add(wire);
+    }
     int compactComponentLeads() {
         int changed = 0;
         java.util.Vector<CircuitElm> originals = new java.util.Vector<CircuitElm>(app.elmList);
         for (CircuitElm element : originals) {
+            if (element instanceof OpAmpElm && element.getPostCount() == 3) {
+                int dx = element.x2 - element.x, dy = element.y2 - element.y;
+                int span = Math.abs(dx) + Math.abs(dy);
+                // The 70-unit catalog pin span scales to 3.5 times the native half pitch.
+                // Four times the half pitch leaves short, grid-aligned native pins.
+                int compactSpan = 4 * ((OpAmpElm) element).opheight;
+                if ((dx != 0 && dy != 0) || span <= compactSpan) continue;
+                Point[] original = { element.getPost(0), element.getPost(1), element.getPost(2) };
+                int trim = span - compactSpan;
+                int inputTrim = Math.min(trim, app.snapGrid(trim / 2));
+                int outputTrim = trim - inputTrim;
+                int dirX = Integer.signum(dx), dirY = Integer.signum(dy);
+                element.x += dirX * inputTrim; element.y += dirY * inputTrim;
+                element.x2 -= dirX * outputTrim; element.y2 -= dirY * outputTrim;
+                element.setPoints();
+                for (int post = 0; post < 3; post++) addCompactLead(original[post], element.getPost(post));
+                changed++;
+                continue;
+            }
             if (element.getPostCount() == 3 && (element instanceof TransistorElm || element instanceof MosfetElm)) {
                 int dx = element.x2 - element.x, dy = element.y2 - element.y;
                 if ((dx != 0 && dy != 0) || Math.abs(dx) + Math.abs(dy) <= 32) continue;
-                int originalX = element.x, originalY = element.y;
+                Point original = element.getPost(0);
                 element.x = element.x2 - Integer.signum(dx) * 32;
                 element.y = element.y2 - Integer.signum(dy) * 32;
                 element.setPoints();
-                WireElm wire = new WireElm(originalX, originalY);
-                wire.x2 = element.x; wire.y2 = element.y; wire.setPoints();
-                app.elmList.add(wire);
+                addCompactLead(original, element.getPost(0));
                 changed++;
                 continue;
             }
@@ -543,10 +566,8 @@ replace('JSInterface.java', '    String getTheme()', `    int stepSimulation(int
             element.x = cx-dx; element.y = cy-dy; element.x2 = cx+dx; element.y2 = cy+dy;
             element.setPoints();
             for (int post = 0; post < 2; post++) {
-                Point endpoint = element.getPost(post);
-                WireElm lead = new WireElm(post == 0 ? x1 : x2, post == 0 ? y1 : y2);
-                lead.x2 = endpoint.x; lead.y2 = endpoint.y; lead.setPoints();
-                if (lead.x != lead.x2 || lead.y != lead.y2) app.elmList.add(lead);
+                Point original = new Point(post == 0 ? x1 : x2, post == 0 ? y1 : y2);
+                addCompactLead(original, element.getPost(post));
             }
             changed++;
         }

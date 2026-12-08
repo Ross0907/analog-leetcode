@@ -28,14 +28,12 @@ export function analogPrimitives(symbol, closed = false) {
   const variant = symbol.variants?.find((item) => item.id === symbol.defaultVariantId);
   const primitives = [...symbol.primitives.filter((primitive) => !variant?.hiddenPrimitiveParts?.includes(primitive.part)), ...(variant?.additionalPrimitives ?? [])];
   if (symbol.id === 'opamp-wide') {
-    // Move both signs away from the input edge while keeping their input order.
-    const inset = 6.25;
+    // Give both signs clearance from the input edge and the sloping outline.
     return primitives.map((primitive) => {
       if (primitive.kind !== 'line' || !primitive.part?.includes('input-polarity')) return primitive;
-      return { ...primitive,
-        from: { ...primitive.from, x: primitive.from.x + inset },
-        to: { ...primitive.to, x: primitive.to.x + inset },
-      };
+      const towardCenter = primitive.from.y < 0 ? 6 : -6;
+      const move = (point) => ({ x: point.x + 8.75, y: point.y + towardCenter });
+      return { ...primitive, from: move(primitive.from), to: move(primitive.to) };
     });
   }
   if (closed && isSwitch(symbol)) {
@@ -194,6 +192,7 @@ export async function createAnalogCanvasRenderer() {
       const ink = theme === 'light' ? '#252b32' : '#d2d8df';
       const highlight = theme === 'light' ? '#a96809' : '#e4b568';
       const transistor = ['npn', 'pnp', 'nmos', 'pmos'].includes(symbol.id);
+      const wireLeads = symbol.id === 'opamp-wide' ? pins.length : transistor ? 1 : 0;
       context.lineWidth = 2;
       const extend = (pin, index) => {
         const x = matrix[0] * pin.x + matrix[2] * pin.y + matrix[4], y = matrix[1] * pin.x + matrix[3] * pin.y + matrix[5], post = posts[index];
@@ -201,17 +200,19 @@ export async function createAnalogCanvasRenderer() {
         if (!symbol.id.startsWith('opamp') && symbol.id !== 'npn' && symbol.id !== 'pnp' && Math.abs(x - post.x) > 0.1 && Math.abs(y - post.y) > 0.1) context.lineTo(x, post.y);
         context.lineTo(x, y);
       };
-      if (transistor) {
-        // Keep the external base/gate run in wire ink when the device is highlighted.
+      if (wireLeads) {
+        // Long extensions stay in wire ink when the compact symbol is highlighted.
         context.strokeStyle = ink;
         context.beginPath();
-        extend(pins[0], 0);
+        for (let index = 0; index < wireLeads; index++) extend(pins[index], index);
         context.stroke();
       }
       context.strokeStyle = context.fillStyle = selected ? highlight : ink;
-      context.beginPath();
-      for (let index = transistor ? 1 : 0; index < pins.length; index++) extend(pins[index], index);
-      context.stroke();
+      if (wireLeads < pins.length) {
+        context.beginPath();
+        for (let index = wireLeads; index < pins.length; index++) extend(pins[index], index);
+        context.stroke();
+      }
       context.save();
       try {
         context.transform(...matrix);

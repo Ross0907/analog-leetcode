@@ -173,9 +173,10 @@ test('wide op-amp polarity marks clear the input edge and remain inside the tria
   for (const { from, to } of marks) {
     for (const point of [from, to]) {
       const inset = point.x - body.x;
-      const sideHeight = (body.height / 2) * (1 - inset / body.width);
-      assert(inset >= 8, 'The mark must clear the input edge.');
-      assert(Math.abs(point.y) + 4 < sideHeight, 'The mark must clear the sloping outline.');
+      const slope = body.height / (2 * body.width);
+      const outlineDistance = (body.height / 2 - slope * inset - Math.abs(point.y)) / Math.hypot(1, slope);
+      assert(inset >= 10, 'The mark must clear the input edge.');
+      assert(outlineDistance >= 8.5, 'The mark must clear the sloping outline.');
     }
   }
   assert(marks.filter((mark: { part: string }) => mark.part === 'input-polarity').every((mark: { from: { y: number } }) => mark.from.y > 0));

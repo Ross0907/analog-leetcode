@@ -79,7 +79,7 @@ test('selected op amp has no phantom center-input handle',async({page})=>{
   expect(selected).toBe(0);await page.screenshot({path:'.tmp/native-annotations-opamp-selected.png'});
 });
 
-test('wide op amp paints the catalog triangle and extends the leads to the native pins', async ({ page }) => {
+test('op-amp marks clear the triangle and long saved connections draw as wires', async ({ page }) => {
   await open(page, `${circuit}\na 608 160 736 160 0 15 -15 1000000 0 0 100000`);
   const geometry = await page.evaluate(async () => {
     const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
@@ -94,7 +94,8 @@ test('wide op amp paints the catalog triangle and extends the leads to the nativ
     const rendererUrl = '/analog-canvas/renderer.js';
     const { createAnalogCanvasRenderer } = await import(rendererUrl);
     const renderer = await createAnalogCanvasRenderer();
-    if (!renderer.draw(context, opAmp, false)) throw new Error('Wide op-amp presentation unavailable.');
+    renderer.setTheme('light');
+    if (!renderer.draw(context, opAmp, true)) throw new Error('Wide op-amp presentation unavailable.');
 
     function inkRuns(y: number) {
       const { data } = context.getImageData(0, Math.round(y), canvas.width, 1);
@@ -111,24 +112,57 @@ test('wide op amp paints the catalog triangle and extends the leads to the nativ
     const [back, output] = inkRuns(centerY);
     const markGaps = [0, 1].map(pin => {
       const inputOffset = opAmp.getPostY(pin) - opAmp.getPostY(2);
-      const [edge, mark, slope] = inkRuns(centerY + inputOffset * 0.7);
+      const [edge, mark, slope] = inkRuns(centerY + inputOffset * 0.4);
       return mark && slope ? [mark.start - edge.end, slope.start - mark.end] : [];
     });
+    const outputX = inputX + opAmp.getPostX(2) - opAmp.getPostX(0);
+    const leadInk = [0, 1, 2].map(pin => [...context.getImageData(
+      pin < 2 ? inputX + 8 : outputX - 8, centerY + opAmp.getPostY(pin) - opAmp.getPostY(2), 1, 1,
+    ).data].slice(0, 3));
     return {
       triangleWidth: output.start - back.start,
       outputEnd: output.end,
-      nativeOutput: inputX + opAmp.getPostX(2) - opAmp.getPostX(0),
+      nativeOutput: outputX,
+      leadInk,
       inputEnds: [0, 1].map(pin => inkRuns(centerY + opAmp.getPostY(pin) - opAmp.getPostY(2))[0]?.start),
       markGaps,
     };
   });
   expect(Math.abs(geometry.triangleWidth - 51.961524 * .8)).toBeLessThan(3);
   expect(Math.abs(geometry.outputEnd - geometry.nativeOutput)).toBeLessThan(2);
+  expect(geometry.leadInk).toEqual([[37, 43, 50], [37, 43, 50], [37, 43, 50]]);
   for (const input of geometry.inputEnds) expect(Math.abs((input ?? 0) - 16)).toBeLessThan(2);
   for (const gaps of geometry.markGaps) {
     expect(gaps).toHaveLength(2);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(6);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
   }
+});
+
+test('op-amp starter compaction reconnects each old terminal with a native wire', async ({ page }) => {
+  await open(page, CIRCUITJS_STARTERS['inverting-gain-stage']);
+  const layout = await page.evaluate(() => {
+    const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    const opAmp = api.getElements().find(element => element.getType() === 'OpAmpElm')!;
+    const pins = () => [0, 1, 2].map(post => ({ x: opAmp.getPostX(post), y: opAmp.getPostY(post) }));
+    const oldPins = pins();
+    api.compactComponentLeads!();
+    api.ensureAnalyzed!();
+    const newPins = pins();
+    const wires = api.getElements().filter(element => element.getType() === 'WireElm');
+    const connected = newPins.map((pin, index) => {
+      const old = oldPins[index];
+      const wire = wires.find(element => element.getPostX(0) === old.x && element.getPostY(0) === old.y
+        && element.getPostX(1) === pin.x && element.getPostY(1) === pin.y);
+      return !!wire && wire.getNodeId(0) >= 0 && wire.getNodeId(0) === opAmp.getNodeId(index);
+    });
+    return {
+      span: newPins[2].x - newPins[0].x,
+      straight: newPins.every((pin, index) => pin.y === oldPins[index].y),
+      connected,
+      runsAgain: api.compactComponentLeads!(),
+    };
+  });
+  expect(layout).toEqual({ span: 64, straight: true, connected: [true, true, true], runsAgain: 0 });
 });
 
 test('transistor selection shows only real terminals and keeps the net labels clear', async ({ page }) => {
