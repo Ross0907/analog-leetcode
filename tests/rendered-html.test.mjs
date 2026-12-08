@@ -52,6 +52,44 @@ test("renders the finished AnaCode landing page with security headers", async ()
   assert.notEqual(secondNonce, nonce, "HTML CSP nonces must be unique per response");
 });
 
+test("publishes a crawler-readable site logo and preview image", async () => {
+  const homepage = await app.fetch("https://anacode.example/", { headers: { "user-agent": "Googlebot" } });
+  assert.equal(homepage.status, 200);
+  const html = await homepage.text();
+  assert.match(html, /<link\b[^>]*rel="icon"[^>]*href="\/favicon\.png"[^>]*>/u);
+  assert.match(html, /<meta\b[^>]*property="og:image"[^>]*content="https:\/\/anacode\.pages\.dev\/og\.png"/u);
+  const schema = html.match(/<script\b[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/su)?.[1];
+  assert.ok(schema, "the homepage must include server-rendered structured data");
+  const graph = JSON.parse(schema)["@graph"];
+  const site = graph.find(entity => entity["@type"] === "WebSite");
+  const publisher = graph.find(entity => entity["@id"] === site.publisher["@id"]);
+  assert.equal(site.name, "AnaCode");
+  assert.equal(publisher["@type"], "Organization");
+  assert.equal(publisher.logo.url, "https://anacode.pages.dev/favicon.png");
+  assert.equal(publisher.logo.width, 192);
+  assert.equal(publisher.logo.height, 192);
+
+  for (const [path, width, height] of [["favicon.png", 192, 192], ["apple-touch-icon.png", 180, 180], ["og.png", 1536, 1024]]) {
+    const response = await app.fetch(`https://anacode.example/${path}`, { headers: { "user-agent": "Googlebot-Image" } });
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get("content-type") ?? "", /^image\/png\b/u, path);
+    const png = Buffer.from(await response.arrayBuffer());
+    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", path);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, height], path);
+  }
+
+  const fallback = await app.fetch("https://anacode.example/favicon.ico");
+  assert.equal(fallback.status, 200);
+  assert.match(fallback.headers.get("content-type") ?? "", /^image\//u);
+  const ico = Buffer.from(await fallback.arrayBuffer());
+  assert.equal(ico.readUInt16LE(2), 1);
+  assert.equal(ico.readUInt16LE(4), 3);
+
+  const robots = await app.fetch("https://anacode.example/robots.txt");
+  assert.equal(robots.status, 200);
+  assert.match(await robots.text(), /^User-Agent: \*\r?\nAllow: \//imu);
+});
+
 test("renders a real challenge workspace", async () => {
   const response = await app.fetch("https://anacode.example/problems/precision-voltage-divider", { headers: { accept: "text/html" } });
   assert.equal(response.status, 200);

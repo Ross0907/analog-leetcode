@@ -4,6 +4,7 @@ export const siteOrigin = "https://anacode.pages.dev";
 export const siteName = "AnaCode";
 export const homeTitle = "AnaCode - Practice electronics by designing circuits";
 export const homeDescription = "Practice analog circuit design, simulate schematics in your browser, and solve Verilog and SystemVerilog problems with testbenches and waveforms.";
+export const siteIcon = { url: "/favicon.png", type: "image/png", width: 192, height: 192 };
 
 const previewImage = {
   url: `${siteOrigin}/og.png`,

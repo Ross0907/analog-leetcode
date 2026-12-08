@@ -5,6 +5,7 @@ import { validateDeploymentBundle } from "./prepare-deployment.mjs";
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const staticDirectories = new Set(["assets", "analog-canvas", "kicad", "simulator", "spice-models"]);
+const staticFiles = new Set(["favicon.ico", "favicon.png", "favicon.svg", "apple-touch-icon.png", "og.png"]);
 const clientControlFiles = new Set([".vite", ".assetsignore", "wrangler.json", ".dev.vars"]);
 
 export async function preparePagesBuild(root, { projectName, databaseId, databaseName } = {}) {
@@ -39,7 +40,7 @@ export async function preparePagesBuild(root, { projectName, databaseId, databas
   const exclude = entries.flatMap((entry) => {
     if (entry.isDirectory() && entry.name === "_next") return ["/_next/static/*"];
     if (entry.isDirectory() && staticDirectories.has(entry.name)) return [`/${entry.name}/*`];
-    if (entry.isFile() && ["favicon.svg", "og.png"].includes(entry.name)) return [`/${entry.name}`];
+    if (entry.isFile() && staticFiles.has(entry.name)) return [`/${entry.name}`];
     return [];
   }).sort();
 

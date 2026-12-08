@@ -564,18 +564,29 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         // detach() below removes all three listeners from the effect's cleanup.
         // eslint-disable-next-line @eslint-react/web-api-no-leaked-event-listener
         events.forEach((event) => nativeDocument.addEventListener(event, click, true));
+        let zoomFrame = 0;
+        let wheelZoom = 0;
         const wheel = (event: WheelEvent) => {
           // Native iframe wheel events cannot scroll their parent document.
           // Modified gestures call the native zoom command without browser zoom.
           if ((event.target as Element | null)?.tagName !== 'CANVAS') return;
           event.preventDefault(); event.stopImmediatePropagation();
-          if (event.ctrlKey || event.metaKey) {
-            if (event.deltaY) api.zoomCircuit(event.deltaY < 0 ? 1 : -1);
-            return;
-          }
           const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
           const delta = event.deltaY * unit;
-          if (!delta) return;
+          if (!delta || !Number.isFinite(delta)) return;
+          if (event.ctrlKey || event.metaKey) {
+            // Trackpad events can outpace paints. Accumulate small deltas and issue at most one native step per frame.
+            if (wheelZoom && Math.sign(wheelZoom) !== Math.sign(delta)) wheelZoom = 0;
+            wheelZoom = Math.max(-40, Math.min(40, wheelZoom + delta));
+            if (Math.abs(wheelZoom) >= 40 && !zoomFrame) {
+              zoomFrame = requestAnimationFrame(() => {
+                zoomFrame = 0;
+                if (Math.abs(wheelZoom) >= 40) api.zoomCircuit(wheelZoom < 0 ? 1 : -1);
+                wheelZoom = 0;
+              });
+            }
+            return;
+          }
           for (let parent = iframeRef.current?.parentElement; parent; parent = parent.parentElement) {
             if (!['auto', 'scroll'].includes(window.getComputedStyle(parent).overflowY)) continue;
             const remaining = parent.scrollHeight - parent.clientHeight - parent.scrollTop;
@@ -590,6 +601,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         // eslint-disable-next-line @eslint-react/web-api-no-leaked-event-listener
         nativeDocument.addEventListener('wheel', wheel, { capture: true, passive: false });
         detach = () => {
+          cancelAnimationFrame(zoomFrame);
           events.forEach((event) => nativeDocument.removeEventListener(event, click, true));
           nativeDocument.removeEventListener('wheel', wheel, true);
           nativeDocument.removeEventListener('keydown', escape, true);
@@ -845,7 +857,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
       {labelEditor && <form className={styles.netLabelEditor} onSubmit={event => { event.preventDefault(); const name = netName.trim(); if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(name)) { setError('Use a net name starting with a letter, up to 32 letters, digits or underscores.'); return; } changeMode('edit'); const issue = apiRef.current?.addNetLabel?.(name, netStyle); if (issue) { setError(issue); return; } iframeRef.current?.contentWindow?.focus(); setLabelEditor(false); setError(null); setStatus('Place the label on a wire endpoint or terminal. Equal names connect electrically throughout this circuit.'); }}><label>Net name<input aria-label="Global net name" value={netName} onChange={event => setNetName(event.target.value)} maxLength={32} placeholder="VREF" required/></label><label>Style<select aria-label="Net label style" value={netStyle} onChange={event => setNetStyle(event.target.value as typeof netStyle)}><option value="plain">Tag</option><option value="flag">Flag</option></select></label><button type="submit">Place label</button><button type="button" onClick={() => setLabelEditor(false)}>Cancel</button></form>}
       <div className={styles.frameWrap} data-schematic-theme={schematicTheme} data-editor-ready={ready} style={{ height: editorHeight }}>
         <iframe ref={iframeRef} className={styles.frame} title="CircuitJS schematic editor" src="/embedded/circuitjs/circuitjs.html?running=false&hideSidebar=true&hideInfoBox=true&usResistors=true&cct=%24%204%200.000001%2010%2050%205%2050%205e-11" allow="clipboard-read; clipboard-write"/>
-        <SchematicProbeOverlay api={apiRef} frame={iframeRef} probes={probes} disabled={capturing} onChange={updateProbes} onMessage={setStatus} selectedProbeIds={selectedProbeIds} onSelectProbe={selectProbe}/>
+        {nativeApi && <SchematicProbeOverlay api={apiRef} frame={iframeRef} probes={probes} disabled={capturing} onChange={updateProbes} onMessage={setStatus} selectedProbeIds={selectedProbeIds} onSelectProbe={selectProbe}/>}
       </div>
       <WorkspaceDivider label="Resize schematic height" orientation="horizontal" value={editorHeight} minimum={300} maximum={1200} defaultValue={640} step={30} onChange={value => { setEditorHeight(value); persistLayout({ editorHeight: value }); }} onActive={setResizing} className={styles.horizontalDivider}/>
       <ReusableBlockLibrary api={nativeApi} challengeSlug={analysis?.challengeSlug} onCircuitChange={() => { setPayload(null); setSpicePayload(null); setStatus('Block selected. Place it in the schematic and connect its terminals.'); }}/>

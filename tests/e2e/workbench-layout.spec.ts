@@ -80,19 +80,42 @@ test('compact description, schematic width/height and probe drawer remain adjust
   await expect(height).toHaveAttribute('aria-valuenow', '670');
 });
 
-test('capture stays beside the schematic and probe artwork stays compact through native zoom', async ({ page }) => {
+test('probe size and lead length track the native zoom while capture stays beside the schematic', async ({ page }) => {
   await page.goto('/problems/rc-cutoff-1khz');
   await expect(page.getByRole('button', { name: 'Capture all probes', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Circuit probes', exact: true }).click();
   const editor = page.frameLocator('iframe[title="CircuitJS schematic editor"]');
   const frame = (await (await page.locator('iframe[title="CircuitJS schematic editor"]').elementHandle()).contentFrame())!;
   const overlay = page.getByRole('button', { name: /^Move probe 1 / });
-  const scale = () => overlay.getAttribute('transform').then(value => Number(value?.match(/scale\(([^)]+)\)/)?.[1]));
-  await expect.poll(scale).toBeGreaterThan(0);
-  const originalScale = await scale();
-  await frame.evaluate(() => (window as Window & { CircuitJS1: CircuitJsApi }).CircuitJS1.zoomCircuit(1));
-  await expect.poll(scale).toBeGreaterThanOrEqual(originalScale);
-  expect(await scale()).toBeLessThanOrEqual(1);
+  await expect(overlay).toHaveAttribute('transform', /^translate/u);
+  const geometry = () => frame.evaluate(() => {
+    const api = (window as Window & { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    const probe = window.frameElement!.parentElement!.querySelector<SVGGElement>('[data-grip]')!;
+    const marker = probe.parentElement as unknown as SVGGElement;
+    const point = marker.transform.baseVal.getItem(0).matrix;
+    const canvas = document.querySelector('canvas')!.getBoundingClientRect();
+    const position = marker.getCTM()!;
+    return {
+      scale: (api.screenX(16384) - api.screenX(-16384)) / 32768,
+      gripScale: probe.getCTM()!.a,
+      lead: marker.querySelector('[data-lead]')!.getAttribute('d'),
+      error: Math.hypot(position.e - canvas.left - api.screenX(point.e), position.f - canvas.top - api.screenY(point.f)),
+    };
+  });
+  const before = await geometry();
+  for (const deltaY of [-120, -120, 120]) {
+    const previous = await geometry();
+    await frame.evaluate(delta => {
+      const canvas = document.querySelector('canvas')!;
+      for (let count = 0; count < 12; count++) canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: delta, ctrlKey: true, bubbles: true, cancelable: true }));
+    }, deltaY);
+    await expect.poll(async () => (await geometry()).gripScale).not.toBe(previous.gripScale);
+    const actual = await geometry();
+    expect(actual.scale - previous.scale).toBeCloseTo(-Math.sign(deltaY) * .2, 3);
+    expect(actual.gripScale / before.gripScale).toBeCloseTo(actual.scale / before.scale, 4);
+    expect(actual.lead).toBe(before.lead);
+    expect(actual.error).toBeLessThan(2);
+  }
   const start = Date.now();
   await page.getByRole('button', { name: 'Capture all probes', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Captured' })).toBeVisible({ timeout: 15000 });

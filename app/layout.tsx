@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { homeDescription, homeTitle, siteName, siteOrigin } from "../lib/site-metadata";
+import { homeDescription, homeTitle, siteIcon, siteName, siteOrigin } from "../lib/site-metadata";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -22,10 +22,7 @@ export const metadata: Metadata = {
   },
   description: homeDescription,
   icons: {
-    icon: [
-      { url: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
-      { url: "/favicon.png", type: "image/png", sizes: "96x96" },
-    ],
+    icon: { url: siteIcon.url, type: siteIcon.type, sizes: `${siteIcon.width}x${siteIcon.height}` },
     apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
   },
   robots: { googleBot: { "max-image-preview": "large" } },

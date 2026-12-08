@@ -212,7 +212,7 @@ export async function createKiCadRenderer() {
     draw(context, element, selected) {
       const currentTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
       if (currentTheme !== theme) { theme = currentTheme; analog.setTheme(theme); }
-      if (analog.canDraw(element)) return analog.draw(context, element, selected);
+      if (analog.draw(context, element, selected)) return true;
       let entry;
       try { entry = select(element); }
       catch { return false; }

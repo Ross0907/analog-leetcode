@@ -8,7 +8,7 @@ Common symbol bodies and palette previews use 17 actual definitions from Analog 
 
 The separately attributed, 22-symbol KiCad 9.0.9 collection supplies fallback graphics. Unsupported variants, including four-terminal MOS artwork, retain native rendering. Source, license and provenance materials live in `public/analog-canvas/` and `public/kicad/`; see [Analog Canvas symbols](analog-canvas-symbols.md) and [KiCad fallback symbols](kicad-symbols.md). Import/export remains CircuitJS format, and native SVG export uses the upstream exporter.
 
-Presentation flags disable voltage colouring, current dots and power colouring on initial load, restore and import. Native zoom commands are exposed directly so Ctrl/Cmd + wheel zooms while plain wheel scrolls the containing application. The quick component palette invokes the upstream Draw command; it does not create or maintain a second circuit graph.
+Presentation flags disable voltage colouring, current dots and power colouring on initial load, restore and import. Ctrl/Cmd + wheel batches deltas into at most one native zoom step per animation frame. Plain wheel scrolls the containing application. The quick component palette invokes the upstream Draw command; it does not create or maintain a second circuit graph.
 
 ## Native editing interactions
 
@@ -54,7 +54,7 @@ Duration and samples per probe are visible above time-domain instruments, and re
 
 Optional **Settling time** advances the actual solver before a finite recording, without storing the warmup samples. Time labels retain this offset. Duration plus settling is limited to ten seconds; resets, edits and solver errors during warmup invalidate the capture. Native acquisition uses a maximum step of duration / target samples. Settled ngspice acquisition uses that same interval because its first retained sample follows TSTART; without settling, ngspice keeps duration / (target samples − 1) to include its initial time-zero point. PWL stimuli expand through the complete warmup and recorded interval. Continuous live measurements retain their full history.
 
-Clicking blank schematic paper or pressing Escape clears probe/trace selection. Probe overlays are hidden while native properties dialogs are open, and unchanged geometry is reused between frames. Live probe readout polling is limited to an open probe-settings drawer, avoiding full-workspace updates while the drawer is closed. Fresh lessons also expose a named input probe where the starter provides one.
+Clicking blank schematic paper or pressing Escape clears probe/trace selection. Probe overlays are hidden while native properties dialogs are open. CircuitJS updates the probe layer at the end of each native canvas paint. One transform scales the tips, leads, and grips together. Zoom and pan reuse the chosen grip placements. Live probe readout polling is limited to an open probe-settings drawer, avoiding full-workspace updates while the drawer is closed. Fresh lessons also expose a named input probe where the starter provides one.
 
 SAR and flash-calibration lessons begin with four real, repeated PWL sequences (120 µs and 8 ms respectively); the original first-sequence grading witnesses are retained. Repeated PWL joins must have matching endpoint values and expansion remains limited to 1,024 source points. The delta-sigma filter starts with a 40 ms, 65,536-target acquisition. Existing saved starters are fingerprinted with acquisition and stimulus defaults so a curriculum update offers the current starter rather than retaining an obsolete one-cycle record silently.
 

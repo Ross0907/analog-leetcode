@@ -30,6 +30,11 @@ async function createBuildFixture(t) {
     "dist/server/assets/app.js": "export default { fetch: () => new Response('ok') };",
     "dist/server/index.js.map": "{}",
     "dist/client/assets/client.js": "export {};",
+    "dist/client/apple-touch-icon.png": "Apple icon",
+    "dist/client/favicon.ico": "Fallback icon",
+    "dist/client/favicon.png": "Search icon",
+    "dist/client/favicon.svg": "Vector icon",
+    "dist/client/og.png": "Preview image",
     "dist/client/circuitjs/circuitjs.html": "<p>Simulator</p>",
     "dist/client/hdl/viewer/index.html": "<p>Waveforms</p>",
     "dist/client/simulator/NOTICE.html": "<p>Simulator source</p>",
@@ -61,8 +66,11 @@ test("packages the existing Worker and assets for Cloudflare Pages", async (t) =
   assert.deepEqual(JSON.parse(await fromOutput("public/_routes.json")), {
     version: 1,
     include: ["/*"],
-    exclude: ["/assets/*", "/simulator/*"],
+    exclude: ["/apple-touch-icon.png", "/assets/*", "/favicon.ico", "/favicon.png", "/favicon.svg", "/og.png", "/simulator/*"],
   });
+  for (const file of ["apple-touch-icon.png", "favicon.ico", "favicon.png", "favicon.svg", "og.png"]) {
+    assert.equal(await fromOutput(`public/${file}`), files[`dist/client/${file}`]);
+  }
   assert.equal(await fromOutput("public/circuitjs/circuitjs.html"), files["dist/client/circuitjs/circuitjs.html"]);
   assert.equal(await fromOutput("public/hdl/viewer/index.html"), files["dist/client/hdl/viewer/index.html"]);
   assert.equal(await fromOutput("public/simulator/NOTICE.html"), files["dist/client/simulator/NOTICE.html"]);

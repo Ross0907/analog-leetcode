@@ -94,7 +94,7 @@ test("problem panel modes persist and a worked answer updates searchable progres
   await expect(page.locator(".challenge-workspace")).toHaveAttribute("data-problem-mode", "compact");
   await page.getByRole("button", { name: "Hide description", exact: true }).click();
   await expect(page.locator("#problem-description-pane")).toBeHidden();
-  const showDescription = page.locator("header.challenge-appbar").getByRole("button", { name: "Show description", exact: true });
+  const showDescription = page.locator(".challenge-appbar-navigation").getByRole("button", { name: "Show description", exact: true });
   await expect(showDescription).toBeFocused();
   await page.reload();
   await expect(showDescription).toHaveAttribute("aria-expanded", "false");

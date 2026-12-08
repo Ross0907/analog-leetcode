@@ -20,12 +20,35 @@ import { SiteHeader } from "./components/site-header";
 import { SiteFooter } from "./components/site-footer";
 import { SchematicGlyph } from "./components/schematic-symbol";
 import { liveChallenges } from "../lib/challenges";
-import { homeDescription, homeTitle, publicPageMetadata, siteName, siteOrigin } from "../lib/site-metadata";
+import { homeDescription, homeTitle, publicPageMetadata, siteIcon, siteName, siteOrigin } from "../lib/site-metadata";
 
 export const metadata: Metadata = publicPageMetadata("/", homeTitle, homeDescription);
 
 const featured = liveChallenges.slice(0, 4);
-const siteIdentity = { "@context": "https://schema.org", "@type": "WebSite", name: siteName, url: siteOrigin + "/" };
+const publisherId = `${siteOrigin}/#organization`;
+const siteIdentity = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      name: siteName,
+      url: `${siteOrigin}/`,
+      publisher: { "@id": publisherId },
+    },
+    {
+      "@type": "Organization",
+      "@id": publisherId,
+      name: siteName,
+      url: `${siteOrigin}/`,
+      logo: {
+        "@type": "ImageObject",
+        url: `${siteOrigin}${siteIcon.url}`,
+        width: siteIcon.width,
+        height: siteIcon.height,
+      },
+    },
+  ],
+};
 
 export default function Home() {
   return (

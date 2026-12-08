@@ -73,14 +73,14 @@ export function ChallengeSplitWorkspace({ navigation, utilities, description, wo
     <>
     <header className="challenge-appbar" aria-label="Challenge controls">
       <div className="challenge-appbar-inner">
-        <div className="challenge-appbar-navigation">{navigation}</div>
-        <div className="challenge-appbar-primary" ref={setActionsTarget} />
-        <div className="challenge-appbar-actions">
-          {descriptionHidden && <button ref={showRef} className="challenge-icon-button" type="button" disabled={!hydrated}
+        <div className="challenge-appbar-navigation">
+          {navigation}
+          {descriptionHidden && <button ref={showRef} className="challenge-icon-button challenge-description-reopen" type="button" disabled={!hydrated}
             aria-controls="problem-description-pane" aria-expanded={false} aria-label="Show description" title="Show description"
             onClick={() => changeDescription("expanded")}><PanelLeftOpen size={16} aria-hidden="true" /></button>}
-          {utilities}
         </div>
+        <div className="challenge-appbar-primary" ref={setActionsTarget} />
+        <div className="challenge-appbar-actions">{utilities}</div>
       </div>
     </header>
     <div

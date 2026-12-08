@@ -367,6 +367,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .challenge-icon-button, .challenge-nav-buttons a { width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; border-radius: 5px; color: var(--muted); background: transparent; cursor: pointer; }
 .challenge-icon-button:hover, .challenge-nav-buttons a:hover { color: var(--ink); border-color: var(--line); background: var(--surface); }
 .challenge-settings { width: auto; padding-inline: 6px; font-size: 12px; font-weight: 650; }
+.challenge-description-reopen { border-color: var(--line); background: var(--surface-soft); color: var(--ink); }
 .challenge-workspace { --problem-pane-percent: 25%; min-height: 0; flex: 1; margin: 0; display: grid; grid-template-columns: minmax(210px, var(--problem-pane-percent)) 7px minmax(0, 1fr); overflow: hidden; border: 0; border-radius: 0; background: var(--surface); }
 .problem-pane-header { display: flex; flex: none; min-height: 36px; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 8px 2px 11px; color: var(--ink); background: var(--surface-soft); border-bottom: 1px solid var(--line); }
 .problem-pane-header > span { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; }
@@ -963,6 +964,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .challenge-context a { width: 25px; height: 30px; justify-content: center; }
   .challenge-context a span, .challenge-settings span { display: none; }
   .challenge-nav-buttons a { width: 24px; }
+  .challenge-description-reopen { width: 24px; }
   .challenge-settings { width: 28px; padding-inline: 0; }
   .challenge-workspace { margin: 6px; border-radius: 6px; }
   .brief-scroll { max-block-size: min(32dvh, 240px); }

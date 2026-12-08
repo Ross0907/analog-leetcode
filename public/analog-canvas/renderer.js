@@ -128,16 +128,26 @@ export function uniformBar(p) {
   const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
   return x1-x0>y1-y0 ? {kind:'line',from:{x:x0,y:(y0+y1)/2},to:{x:x1,y:(y0+y1)/2},style:p.style} : {kind:'line',from:{x:(x0+x1)/2,y:y0},to:{x:(x0+x1)/2,y:y1},style:p.style};
 }
-export function drawAnalogPrimitive(context, primitive, symbolScale = 1, transform = undefined) {
-  // Every outline, plate and lead matches the two-world-unit native wire pen.
-  context.lineWidth = 2 / symbolScale;
-  primitive = uniformBar(primitive);
-  context.lineCap = primitive.style?.lineCap ?? 'butt'; context.lineJoin = primitive.style?.lineJoin ?? 'miter';
-  context.miterLimit = primitive.style?.miterLimit ?? 10;
-  let path = primitive.kind === 'path' ? new Path2D(primitive.data) : new Path2D();
+const primitivePaths = new WeakMap();
+function compilePrimitive(source) {
+  const cached = primitivePaths.get(source);
+  if (cached) return cached;
+  const primitive = uniformBar(source);
+  const path = primitive.kind === 'path' ? new Path2D(primitive.data) : new Path2D();
   if (primitive.kind === 'line') { path.moveTo(primitive.from.x, primitive.from.y); path.lineTo(primitive.to.x, primitive.to.y); }
   if (['polyline', 'polygon'].includes(primitive.kind)) { primitive.points.forEach((point, index) => index ? path.lineTo(point.x, point.y) : path.moveTo(point.x, point.y)); if (primitive.kind === 'polygon') path.closePath(); }
   if (primitive.kind === 'circle') path.arc(primitive.center.x, primitive.center.y, primitive.radius, 0, Math.PI * 2);
+  const compiled = { primitive, path };
+  primitivePaths.set(source, compiled);
+  return compiled;
+}
+export function drawAnalogPrimitive(context, source, symbolScale = 1, transform = undefined) {
+  const { primitive, path: original } = compilePrimitive(source);
+  // Every outline, plate and lead matches the two-world-unit native wire pen.
+  context.lineWidth = 2 / symbolScale;
+  context.lineCap = primitive.style?.lineCap ?? 'butt'; context.lineJoin = primitive.style?.lineJoin ?? 'miter';
+  context.miterLimit = primitive.style?.miterLimit ?? 10;
+  let path = original;
   if (transform) {
     const placed = new Path2D();
     placed.addPath(path, transform);
@@ -188,6 +198,7 @@ export async function createAnalogCanvasRenderer() {
   const manifest = await response.json();
   if (manifest.revision !== '85e6be67420a2395d5094325123b6debc1eb0286') throw new Error('Unexpected Analog Canvas revision.');
   let theme = globalThis.document?.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  const artwork = new Map();
   const select = (element) => { const definition = analogSymbolDefinition(element); const symbol = definition && manifest.symbols[definition[0]]; const placement = symbol && analogPlacement(symbol, definition, element); return placement ? { symbol, placement } : null; };
   return { setTheme(value) { theme = value; }, canDraw(element) { return Boolean(select(element)); }, draw(context, element, selected) {
     const entry = select(element); if (!entry) return false;
@@ -210,7 +221,13 @@ export async function createAnalogCanvasRenderer() {
         if (!transform) context.transform(...matrix);
         const closed = isSwitch(symbol) && element.getInfo()[1] === 'closed';
         const symbolScale = transform ? 1 : Math.hypot(matrix[0], matrix[1]);
-        analogPrimitives(symbol, closed).forEach((primitive) => drawAnalogPrimitive(context, primitive, symbolScale, transform));
+        const variant = closed ? `${symbol.id}:closed` : symbol.id;
+        let primitives = artwork.get(variant);
+        if (!primitives) {
+          primitives = analogPrimitives(symbol, closed);
+          artwork.set(variant, primitives);
+        }
+        for (const primitive of primitives) drawAnalogPrimitive(context, primitive, symbolScale, transform);
       } finally { context.restore(); }
       // Keep the time-axis indicator upright regardless of source rotation.
       if (symbol.id === 'voltage-source') {

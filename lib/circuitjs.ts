@@ -69,6 +69,19 @@ export interface CircuitJsApi {
   ontimestep?: (api: CircuitJsApi) => void;
 }
 
+/** Observe the iframe's native paint completion and restore any previous observer on detach. */
+export function observeCircuitJsPaint(api: CircuitJsApi, paint: () => void) {
+  const previous = api.onupdate;
+  const callback = (current: CircuitJsApi) => {
+    previous?.(current);
+    paint();
+  };
+  api.onupdate = callback;
+  return () => {
+    if (api.onupdate === callback) api.onupdate = previous;
+  };
+}
+
 export type CircuitJsProbe = {
   id: string;
   name: string;
