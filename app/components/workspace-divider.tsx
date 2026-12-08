@@ -3,14 +3,20 @@
 /* eslint-disable jsx-a11y-x/no-noninteractive-element-interactions, jsx-a11y-x/no-noninteractive-tabindex -- Keyboard-operable ARIA splitter with an adjustable value. */
 import { useRef, type PointerEvent } from 'react';
 
-export function WorkspaceDivider({ label, orientation, value, minimum, maximum, defaultValue, step = 2, unitsPerPixel = () => 1, onChange, onActive, className, controls, hidden, resetOnDoubleClick = true }: {
+export function WorkspaceDivider({ label, orientation, value, minimum, maximum, defaultValue, step = 2, unitsPerPixel = () => 1, onChange, onActive, className, controls, hidden, resetOnDoubleClick = true, liveSnapPoints }: {
   label: string; orientation: 'horizontal' | 'vertical'; value: number; minimum: number; maximum: number; defaultValue: number; step?: number;
   unitsPerPixel?: () => number; onChange: (value: number) => void; onActive?: (active: boolean) => void; className?: string;
-  controls?: string; hidden?: boolean; resetOnDoubleClick?: boolean;
+  controls?: string; hidden?: boolean; resetOnDoubleClick?: boolean; liveSnapPoints?: readonly number[];
 }) {
   const dragRef = useRef<{ id: number; coordinate: number; value: number; scale: number } | null>(null);
   const clamp = (next: number) => Math.min(maximum, Math.max(minimum, next));
   const coordinate = (event: PointerEvent<HTMLDivElement>) => orientation === 'vertical' ? event.clientX : event.clientY;
+  function pointerValue(start: NonNullable<typeof dragRef.current>, position: number) {
+    if (position === start.coordinate) return start.value;
+    const next = clamp(start.value + (position - start.coordinate) * start.scale);
+    // Four CSS pixels of capture keep presets easy to land on without restricting the rest of the track.
+    return liveSnapPoints?.find(point => Math.abs(point - next) <= 4 * start.scale) ?? next;
+  }
   function finish(target: HTMLDivElement, pointerId: number, finalCoordinate?: number) {
     const start = dragRef.current;
     if (start?.id !== pointerId) return;
@@ -18,10 +24,8 @@ export function WorkspaceDivider({ label, orientation, value, minimum, maximum, 
     delete target.dataset.dragging;
     target.style.removeProperty('--divider-offset');
     if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
-    if (finalCoordinate !== undefined) {
-      const next = clamp(start.value + (finalCoordinate - start.coordinate) * start.scale);
-      if (next !== start.value) onChange(next);
-    }
+    const next = finalCoordinate === undefined ? start.value : pointerValue(start, finalCoordinate);
+    if (liveSnapPoints || next !== start.value) onChange(next);
     onActive?.(false);
   }
 
@@ -42,9 +46,13 @@ export function WorkspaceDivider({ label, orientation, value, minimum, maximum, 
     onPointerMove={(event) => {
       const start = dragRef.current;
       if (start?.id !== event.pointerId) return;
-      // Move a composited divider guide while the simulator canvas keeps its size.
-      const next = clamp(start.value + (coordinate(event) - start.coordinate) * start.scale);
-      event.currentTarget.style.setProperty('--divider-offset', `${(next - start.value) / start.scale}px`);
+      const next = pointerValue(start, coordinate(event));
+      if (liveSnapPoints) {
+        onChange(next);
+      } else {
+        // Move a composited divider guide while the simulator canvas keeps its size.
+        event.currentTarget.style.setProperty('--divider-offset', `${(next - start.value) / start.scale}px`);
+      }
     }}
     onPointerUp={(event) => finish(event.currentTarget, event.pointerId, coordinate(event))}
     onPointerCancel={(event) => finish(event.currentTarget, event.pointerId)}

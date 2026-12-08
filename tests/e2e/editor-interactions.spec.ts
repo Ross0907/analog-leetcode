@@ -169,7 +169,7 @@ test('the supplied Sallen-Key SPICE model produces real Bode instruments', async
 });
 
 test('challenge authoring template is visible, typed, and downloadable', async ({ page }) => {
-  await page.goto('/problems/new');
+  await page.goto('/problems/new/template');
   await expect(page.getByRole('heading', { name: 'Start from a real challenge contract.' })).toBeVisible();
   await expect(page.locator('[data-authoring-ready="true"]')).toBeVisible();
   const response = await page.request.get('/api/challenge-template'); expect(response.ok()).toBeTruthy();

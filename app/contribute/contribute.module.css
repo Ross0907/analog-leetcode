@@ -31,6 +31,7 @@
 .card { box-shadow: var(--shadow-sm); }
 .fields, .kind { min-width: 0; margin: 0; padding: 0; border: 0; }
 .fields { display: grid; gap: 20px; }
+.fields[hidden] { display: none; }
 .kind legend, .field {
   color: var(--ink);
   font-size: 14px;
@@ -111,6 +112,53 @@
 .guide ul { list-style: disc; padding-left: 19px; margin: 10px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; }
 .guide li + li { margin-top: 8px; }
 .guide a { display: inline-block; margin-top: 14px; color: var(--ink); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+
+.sectionTitle, .examples h2, .review > h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.examples, .example { min-width: 0; display: grid; gap: 12px; }
+.examples > button, .example > button { justify-self: start; }
+.example {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-soft);
+}
+.example legend { padding-inline: 5px; color: var(--ink); font-size: 13px; font-weight: 650; }
+.exampleColumns { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.exampleColumns .field { grid-template-rows: auto 1fr auto; }
+.review > h2 { margin-bottom: 12px; }
+.preview {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  padding: clamp(14px, 2.5vw, 22px);
+  overflow-wrap: anywhere;
+}
+.preview header p { margin: 0; color: var(--amber-dark); font-size: 13px; font-weight: 650; }
+.preview h2 { margin: 4px 0 12px; font-size: clamp(20px, 3vw, 26px); }
+.preview h3 { margin: 18px 0 6px; font-size: 15px; }
+.preview > p, .preview dd { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
+.preview dl { margin: 0; }
+.preview dt { margin: 9px 0 2px; font-size: 13px; font-weight: 650; }
+.previewExample { border-top: 1px solid var(--line); margin-top: 16px; }
+.previewAttachment { display: flex; align-items: center; gap: 7px; margin: 12px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.previewAttachment svg { flex: none; }
+.guidePage { max-width: 790px; }
+.guidePage nav { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+.guidePage > section { margin-top: 20px; scroll-margin-top: 20px; }
+.guidePage h2 { margin: 0 0 10px; font-size: 21px; }
+.guidePage p, .guidePage li { line-height: 1.6; }
+.guidePage li + li { margin-top: 8px; }
+.guidePage section > :last-child { margin-bottom: 0; }
+@media (max-width: 540px) {
+  .exampleColumns { grid-template-columns: minmax(0, 1fr); }
+}
 .receipt { max-width: 700px; }
 .receipt > svg { color: var(--green); }
 .receipt h2:focus { outline: none; }

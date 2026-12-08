@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CircuitBoard, FileJson2, FileQuestion, Trophy } from "lucide-react";
+import { CircuitBoard, FileQuestion, Trophy } from "lucide-react";
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
 import { ProblemExplorer } from "../components/problem-explorer";
@@ -25,7 +25,6 @@ export default function ProblemsPage() {
           <div className="catalog-legend">
             <Link className="button button-small button-quiet" href="/leaderboard"><Trophy size={15} aria-hidden="true" /> Solution rankings</Link>
             <Link className="button button-small button-primary" href="/contribute"><FileQuestion size={15} aria-hidden="true" /> Submit a question</Link>
-            <Link className="button button-small button-dark" href="/problems/new"><FileJson2 size={15} /> Author a template</Link>
           </div>
         </section>
         <section className="catalog-shell catalog-section">

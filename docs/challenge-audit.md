@@ -75,7 +75,9 @@ Add a stable ID/slug, difficulty, domain, clear objective, assumptions and units
 
 For a worked exercise, add `solution` metadata with the expected value, tolerance, explanation and a supported `verification` measurement. The existing ngspice audit then validates it automatically. Extend native import/browser validation so the displayed circuit is checked too. The native circuit document is ordinary upstream data, not a new rendering or connectivity implementation.
 
-For authoritative design grading, implement a server-owned verifier and topology contract. Public solution data or user-authored templates cannot register executable grader logic. The existing `/problems/new` authoring form remains a source-controlled JSON template workflow.
+Contributors can propose analog and HDL problems at `/contribute`. The [submission guide](https://anacode.pages.dev/contribute/guide) explains how to write a statement, constraints, example inputs and outputs, and verification steps. Submissions enter the same review queue as solution contributions.
+
+Maintainers can use `/problems/new/template` to prepare the source-controlled analog challenge contract. Authoritative design grading requires a server-owned verifier and topology contract.
 
 ## Capture defaults and additional design exercises
 

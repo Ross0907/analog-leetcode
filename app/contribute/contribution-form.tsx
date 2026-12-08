@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { Braces, CheckCircle2, FileQuestion, Paperclip, Send, Wrench } from 'lucide-react';
+import { BookOpen, CheckCircle2, Eye, FileQuestion, Paperclip, Send, Wrench } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { clearStagedAnalogContributionCircuit, readStagedAnalogContributionCircuit } from '../../lib/analog-contribution-draft';
 import { CONTRIBUTION_LIMITS, type ContributionKind, type ContributionTrack } from '../../lib/contributions';
+import { formatQuestionBody, readQuestionDraft, type QuestionDraft } from './question-draft';
+import { QuestionFields, QuestionPreview } from './question-fields';
 import styles from './contribute.module.css';
 
 type Problem = { slug: string; title: string };
@@ -16,6 +18,17 @@ type FormProps = {
   useCircuitDraft: boolean;
 };
 type CircuitAttachment = { kind: ContributionKind; problemSlug?: string; name: string; source: string };
+
+function validatedQuestion(form: HTMLFormElement) {
+  for (const field of form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[required], textarea[required]')) {
+    if (!field.willValidate) continue;
+    const minimum = Math.max(1, field.minLength);
+    field.setCustomValidity(field.value.trim().length < minimum
+      ? minimum === 1 ? 'Fill in this field.' : `Enter at least ${minimum} characters.`
+      : '');
+  }
+  return form.reportValidity() ? readQuestionDraft(new FormData(form)) : null;
+}
 
 export function ContributionForm({ problems, initialKind, initialTrack, initialProblem, useCircuitDraft }: FormProps) {
   const [kind, setKind] = useState(initialKind);
@@ -29,8 +42,11 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
   const [circuitFile, setCircuitFile] = useState<CircuitAttachment | null>(null);
   const [fileError, setFileError] = useState('');
   const [readingFile, setReadingFile] = useState(false);
+  const [preview, setPreview] = useState<{ draft: QuestionDraft; sourceLabel: string } | null>(null);
   const attemptRef = useRef<{ body: string; id: string } | null>(null);
   const receiptHeadingRef = useRef<HTMLHeadingElement>(null);
+  const previewHeadingRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const question = kind === 'question';
   const draftProblem = initialKind === 'solution' ? initialProblem : undefined;
   const attachmentProblem = question ? undefined : problemSlug;
@@ -42,6 +58,9 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
   useEffect(() => {
     if (receipt) receiptHeadingRef.current?.focus();
   }, [receipt]);
+  useEffect(() => {
+    if (preview) previewHeadingRef.current?.focus();
+  }, [preview]);
 
   useEffect(() => {
     if (!useCircuitDraft) return;
@@ -85,14 +104,21 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || readingFile) return;
-    const values = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const draft = question ? validatedQuestion(form) : null;
+    if (question && !draft) return;
+    const values = new FormData(form);
     const source = attachment?.source ?? String(values.get('source') ?? '').trim();
     const payload = {
       kind, track,
-      ...(question ? { title: String(values.get('title') ?? '').trim() } : { problemSlug }),
-      body: String(values.get('body') ?? '').trim(),
+      ...(draft ? { title: draft.title } : { problemSlug }),
+      body: draft ? formatQuestionBody(draft) : String(values.get('body') ?? '').trim(),
       ...(source ? { source } : {}),
     };
+    if (payload.body.length > CONTRIBUTION_LIMITS.body) {
+      setError(`Shorten the question to ${CONTRIBUTION_LIMITS.body.toLocaleString()} characters across all sections, including labels. It currently uses ${payload.body.length.toLocaleString()}.`);
+      return;
+    }
     const body = JSON.stringify(payload);
     if (attemptRef.current?.body !== body) attemptRef.current = { body, id: crypto.randomUUID() };
     setError('');
@@ -106,6 +132,7 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
       const result = await response.json().catch(() => null) as { id?: unknown; status?: unknown; error?: unknown } | null;
       if (response.ok && result?.status === 'pending' && typeof result.id === 'string') {
         removeAttachment();
+        setPreview(null);
         setReceipt(result.id);
       } else {
         if (response.status === 409) attemptRef.current = null;
@@ -116,6 +143,22 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
     } finally {
       setPending(false);
     }
+  }
+
+  function previewQuestion() {
+    const form = formRef.current;
+    if (!form) return;
+    const draft = validatedQuestion(form);
+    if (!draft) return;
+    const source = String(new FormData(form).get('source') ?? '').trim();
+    setError('');
+    setPreview({ draft, sourceLabel: attachment?.name ?? (source ? 'Source text' : '') });
+  }
+
+  function editQuestion() {
+    setError('');
+    setPreview(null);
+    window.requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>('input[name="title"]')?.focus());
   }
 
   if (receipt) return <section className={`${styles.card} ${styles.receipt}`} aria-labelledby="receipt-heading">
@@ -132,17 +175,20 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
   </section>;
 
   return <div className={styles.layout}>
-    <form className={styles.card} action="/api/contributions" method="post" onSubmit={submit}>
+    <form ref={formRef} className={styles.card} action="/api/contributions" method="post" onSubmit={submit} onInput={event => {
+      const field = event.target;
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.setCustomValidity('');
+    }}>
       <fieldset className={styles.fields} disabled={pending || readingFile}>
         <fieldset className={styles.kind}>
           <legend>Contribution type</legend>
           <div className={styles.kindOptions}>
             <label>
-              <input type="radio" name="kind" value="question" checked={question} onChange={() => { setKind('question'); setError(''); setFileError(''); }} />
+              <input type="radio" name="kind" value="question" checked={question} onChange={() => { setKind('question'); setPreview(null); setError(''); setFileError(''); }} />
               <FileQuestion size={17} aria-hidden="true" /> Question
             </label>
             <label>
-              <input type="radio" name="kind" value="solution" checked={!question} onChange={() => { setKind('solution'); setError(''); setFileError(''); }} />
+              <input type="radio" name="kind" value="solution" checked={!question} onChange={() => { setKind('solution'); setPreview(null); setError(''); setFileError(''); }} />
               <Wrench size={17} aria-hidden="true" /> Solution
             </label>
           </div>
@@ -150,14 +196,12 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
 
         <div className={styles.row}>
           <label className={styles.field}>Track
-            <select value={track} onChange={event => { setTrack(event.target.value === 'hdl' ? 'hdl' : 'analog'); setProblemSlug(''); setError(''); setFileError(''); }}>
+            <select value={track} onChange={event => { setTrack(event.target.value === 'hdl' ? 'hdl' : 'analog'); setProblemSlug(''); setPreview(null); setError(''); setFileError(''); }}>
               <option value="analog">Analog circuits</option>
               <option value="hdl">HDL</option>
             </select>
           </label>
-          {question ? <label className={styles.field}>Question title
-            <input name="title" type="text" minLength={3} maxLength={CONTRIBUTION_LIMITS.title} required />
-          </label> : <label className={styles.field}>Problem
+          {!question && <label className={styles.field}>Problem
             <select value={problemSlug} onChange={event => { setProblemSlug(event.target.value); setFileError(''); }} required>
               <option value="" disabled>Select a problem</option>
               {problems[track].map(problem => <option key={problem.slug} value={problem.slug}>{problem.title}</option>)}
@@ -165,13 +209,19 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
           </label>}
         </div>
 
-        <div className={styles.field}>
-          <label htmlFor="contribution-body">{question ? 'Problem statement' : 'Solution walkthrough'}</label>
-          <textarea id="contribution-body" name="body" rows={8} minLength={10} maxLength={CONTRIBUTION_LIMITS.body} required aria-describedby="contribution-body-help" />
-          <small id="contribution-body-help">{question ? 'State the goal, constraints, and how the answer can be checked.' : 'Explain your approach and include the calculations, tests, or measurements that verify it.'}</small>
-        </div>
+        <fieldset className={styles.fields} hidden={!question || Boolean(preview)} disabled={!question}>
+          <QuestionFields track={track} />
+        </fieldset>
+        <fieldset className={styles.fields} hidden={question} disabled={question}>
+          <div className={styles.field}>
+            <label htmlFor="contribution-body">Solution walkthrough</label>
+            <textarea id="contribution-body" name="body" rows={8} minLength={10} maxLength={CONTRIBUTION_LIMITS.body} required aria-describedby="contribution-body-help" />
+            <small id="contribution-body-help">Explain your approach and include the calculations, tests, or measurements that verify it.</small>
+          </div>
+        </fieldset>
 
-        <div className={styles.field}>
+        <div className={styles.field} hidden={Boolean(preview)}>
+          {question && <h2 className={styles.sectionTitle}>Supporting material <small>(optional)</small></h2>}
           <label className={styles.field} hidden={track !== 'analog' || Boolean(attachment)}><span>Circuit text or netlist <small>(optional)</small></span>
             <textarea className={styles.source} name="source" rows={4} maxLength={CONTRIBUTION_LIMITS.source} spellCheck={false} disabled={track !== 'analog' || Boolean(attachment)} />
           </label>
@@ -193,27 +243,37 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
           {fileError && <p className={styles.error} role="alert">{fileError}</p>}
           {matchesCircuitDraft && draftMissing && <small role="status">The schematic from the editor is unavailable. Attach a file or paste the circuit text.</small>}
         </div>
+        {preview && <section className={styles.review} aria-labelledby="question-preview-heading">
+          <h2 id="question-preview-heading" ref={previewHeadingRef} tabIndex={-1}>Preview your question</h2>
+          <QuestionPreview draft={preview.draft} />
+          {preview.sourceLabel && <p className={styles.previewAttachment}>
+            <Paperclip size={15} aria-hidden="true" /> {preview.sourceLabel} included for review
+          </p>}
+        </section>}
       </fieldset>
 
       {error && <p className={styles.error} role="alert">{error}</p>}
       <div className={styles.actions}>
+        {question && <button className="button" type="button" disabled={pending || readingFile} onClick={preview ? editQuestion : previewQuestion}>
+          {!preview && <Eye size={17} aria-hidden="true" />} {preview ? 'Edit question' : 'Preview question'}
+        </button>}
         <button className="button button-primary" type="submit" disabled={pending || readingFile}><Send size={17} aria-hidden="true" />{pending ? 'Submitting…' : question ? 'Submit question' : 'Submit solution'}</button>
         <p role="status">{pending ? 'Sending your contribution.' : readingFile ? 'Reading the circuit file.' : 'Submissions go to the AnaCode review queue.'}</p>
       </div>
     </form>
 
     <aside className={styles.guide} aria-labelledby="guide-heading">
-      <Braces size={19} aria-hidden="true" />
-      <h2 id="guide-heading">{question ? 'What to include' : 'Make it reproducible'}</h2>
+      <BookOpen size={19} aria-hidden="true" />
+      <h2 id="guide-heading">{question ? 'Submission guide' : 'Make it reproducible'}</h2>
       {question ? <ul>
-        <li>{track === 'hdl' ? 'Module ports, widths, and timing requirements' : 'Circuit inputs, component limits, and target outputs'}</li>
-        <li>At least one example with the expected result</li>
-        <li>A test or measurement that checks the result</li>
+        <li>{track === 'hdl' ? 'Define the interface, timing, and reset behavior.' : 'Define the circuit, operating conditions, and units.'}</li>
+        <li>Give at least one worked input and expected result.</li>
+        <li>Explain how a reviewer can verify the answer.</li>
       </ul> : <ul>
         <li>{track === 'hdl' ? 'Reset and clock assumptions, and any edge cases you tested' : 'Component values, units, and simulation settings'}</li>
         <li>The expected result and what you measured</li>
       </ul>}
-      {question && track === 'analog' && <Link href="/problems/new">Open the analog authoring template</Link>}
+      {question && <Link href={`/contribute/guide#${track}-example`} target="_blank" rel="noopener">Read the guide and examples (opens in a new tab)</Link>}
     </aside>
   </div>;
 }

@@ -18,6 +18,10 @@ function download(name: string, contents: BlobPart, type = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const descriptionInitial = 24;
+const stackedEditorInitial = 53;
+const splitEditorInitial = 50;
+
 export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<HdlChallenge, 'solution'>; playground?: boolean }) {
   const paneId=useId();
   const preferences = useWorkspacePreferences();
@@ -28,7 +32,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
   const [layout,setLayout] = useState<'tabs'|'split'|'stacked'>('tabs');
   const [workspaceLayout,setWorkspaceLayout] = useState<'tabs'|'split'|'stacked'>('stacked');
   const [workspacePanel,setWorkspacePanel] = useState<'code'|'results'>('code');
-  const [showDescription,setShowDescription] = useState(false);
+  const [showDescription,setShowDescription] = useState(true);
   const [panel,setPanel] = useState<'tests'|'console'|'waveforms'|'schematic'>(playground ? 'console' : 'tests');
   const [status,setStatus] = useState('Ready');
   const [busy,setBusy] = useState(false);
@@ -40,8 +44,8 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
   const frameRef = useRef<HTMLIFrameElement>(null);
   const revisionRef = useRef(0);
   const [waveReady,setWaveReady] = useState(false);
-  const [questionWidth,setQuestionWidth]=useState(24), [editorShare,setEditorShare]=useState(53), [dragging,setDragging]=useState(false);
-  const [editorWidth,setEditorWidth]=useState(50);
+  const [questionWidth,setQuestionWidth]=useState(descriptionInitial), [editorShare,setEditorShare]=useState(stackedEditorInitial), [dragging,setDragging]=useState(false);
+  const [editorWidth,setEditorWidth]=useState(splitEditorInitial);
   const [runKind,setRunKind]=useState<'run'|'submit'>('run');
   const [reveal,setReveal]=useState<{file:'design'|'testbench'|'supplied';line:number;revision:number}>();
   const bodyRef=useRef<HTMLDivElement>(null), codingRef=useRef<HTMLDivElement>(null);
@@ -94,7 +98,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
   function editTestbench(value:string) { invalidateOutput(); setTestbench(value); }
   const run=useCallback(async (check=false) => {
     cancelRef.current?.(); setBusy(true); setStatus('Loading Icarus'); setError(''); setVerdict(null); setWaveReady(false); setResult(null); setPanel(check?'tests':'console'); setRunKind(check?'submit':'run');
-    setWorkspacePanel('results'); setShowDescription(false);
+    setWorkspacePanel('results');
     const revision=++revisionRef.current;
     const task=simulateHdl({design,testbench:check?challenge.testbench:testbench,language},stage=>{if(revision===revisionRef.current)setStatus(stage);});
     cancelRef.current=task.cancel;
@@ -132,7 +136,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
   const checked=result?hdlCheckResult(result.log,result.exitCode,challenge.checks):null;
   const examples=result?hdlFailureExamples(result.log):[];
   const diagnostics=result?hdlDiagnostics(result.log):[];
-  const jump=(target:{file:'design'|'testbench';line:number})=>{const destination=target.file==='testbench'&&runKind==='submit'?'supplied':target.file;setFile(destination);setWorkspacePanel('code');setShowDescription(false);setReveal(previous=>({...target,file:destination,revision:(previous?.revision??0)+1}));};
+  const jump=(target:{file:'design'|'testbench';line:number})=>{const destination=target.file==='testbench'&&runKind==='submit'?'supplied':target.file;setFile(destination);setWorkspacePanel('code');setReveal(previous=>({...target,file:destination,revision:(previous?.revision??0)+1}));};
   // Capture Run/Submit before CodeMirror's Mod-Enter inserts a blank line; the region
   // adds no focus stop and all actions also have ordinary accessible buttons.
   return <div className={styles.workspace} role="region" aria-label="HDL workbench" data-resizing={dragging} data-workspace-layout={workspaceLayout} data-description-open={showDescription} data-description-compact={preferences.compactDescription} style={{'--question-width':questionWidth+'%','--editor-share':editorShare+'%','--editor-width':editorWidth+'%'} as CSSProperties} onKeyDownCapture={event=>{
@@ -148,7 +152,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
       </div>
     </div>
     {(workspaceLayout==='split'||layout==='split')&&<p className={styles.responsiveLayoutHint}>Side by side uses stacked panes on small screens.</p>}
-    {workspaceLayout==='tabs'&&<div className={`${styles.tabs} ${styles.workspaceTabs}`} role="tablist" aria-label="Workspace panes"><button type="button" role="tab" aria-selected={workspacePanel==='code'} onClick={()=>{setWorkspacePanel('code');setShowDescription(false);}}><Code2 size={14}/>Code</button><button type="button" role="tab" aria-selected={workspacePanel==='results'} onClick={()=>{setWorkspacePanel('results');setShowDescription(false);}}><Waves size={14}/>Results</button></div>}
+    {workspaceLayout==='tabs'&&<div className={`${styles.tabs} ${styles.workspaceTabs}`} role="tablist" aria-label="Workspace panes"><button type="button" role="tab" aria-selected={workspacePanel==='code'} onClick={()=>setWorkspacePanel('code')}><Code2 size={14}/>Code</button><button type="button" role="tab" aria-selected={workspacePanel==='results'} onClick={()=>setWorkspacePanel('results')}><Waves size={14}/>Results</button></div>}
     <div className={styles.body} ref={bodyRef}>
       <aside id={`${paneId}-description`} className={styles.problem} aria-label="Problem description">
         <div className={styles.sectionTitle}><FileText size={15}/> Description</div>
@@ -159,7 +163,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
         <details><summary>Language and tools</summary><p>Choose Verilog 2005 or SystemVerilog 2012. Icarus supports a subset of SystemVerilog; classes, UVM and full SVA are outside this runtime. Download the project to continue in OSS CAD Suite with Icarus, Yosys and GTKWave.</p><p><a href="/hdl/NOTICE.txt">Open-source credits and runtime provenance</a></p></details>
         <p className={styles.hint}>Drag the dividers to resize. Focus a divider and use its arrow keys for precise adjustments.</p></div>
       </aside>
-      <HdlResizeHandle axis="x" value={questionWidth} min={22} max={48} container={bodyRef} label="Resize problem description" controls={`${paneId}-description`} onChange={setQuestionWidth} onDragging={setDragging}/>
+      <HdlResizeHandle axis="x" value={questionWidth} min={22} max={48} initial={descriptionInitial} container={bodyRef} label="Resize problem description" controls={`${paneId}-description`} onChange={setQuestionWidth} onDragging={setDragging}/>
       <div className={styles.coding} ref={codingRef}>
         <section id={`${paneId}-editor`} className={styles.editorArea} aria-label="HDL source files" hidden={workspaceLayout==='tabs'&&workspacePanel!=='code'}>
           <div className={styles.filebar}><div className={styles.tabs} role="tablist" aria-label="Source files"><button type="button" role="tab" disabled={!hydrated} aria-selected={file==='design'} onClick={()=>setFile('design')}>design.sv</button><button type="button" role="tab" disabled={!hydrated} aria-selected={file==='testbench'} onClick={()=>setFile('testbench')}>tb.sv</button>{!playground&&<button type="button" role="tab" aria-selected={file==='supplied'} onClick={()=>setFile('supplied')}>Supplied tests</button>}</div><span className={styles.draft}>Local draft</span><button type="button" disabled={!hydrated} onClick={()=>{if(window.confirm('Replace this draft with the starter files?')){invalidateOutput();setDesign(challenge.starter);setTestbench(challenge.testbench);}}}><RotateCcw size={13}/>Reset</button></div>
@@ -167,7 +171,7 @@ export function HdlWorkspace({ challenge, playground=false }: { challenge: Omit<
           <div className={styles.editor} hidden={file!=='testbench'}><HdlCodeEditor label="Testbench source" value={testbench} onChange={editTestbench} reveal={reveal?.file==='testbench'?reveal:undefined}/></div>
           {!playground&&<div className={styles.editor} hidden={file!=='supplied'}><HdlCodeEditor label="Supplied testbench source" value={challenge.testbench} onChange={()=>{}} readOnly reveal={reveal?.file==='supplied'?reveal:undefined}/></div>}
         </section>
-        {workspaceLayout!=='tabs'&&<HdlResizeHandle axis={workspaceLayout==='split'?'x':'y'} value={workspaceLayout==='split'?editorWidth:editorShare} min={30} max={68} container={codingRef} label="Resize editor and results" controls={`${paneId}-editor`} onChange={workspaceLayout==='split'?setEditorWidth:setEditorShare} onDragging={setDragging}/>}
+      {workspaceLayout!=='tabs'&&<HdlResizeHandle axis={workspaceLayout==='split'?'x':'y'} value={workspaceLayout==='split'?editorWidth:editorShare} min={30} max={68} initial={workspaceLayout==='split'?splitEditorInitial:stackedEditorInitial} container={codingRef} label="Resize editor and results" controls={`${paneId}-editor`} onChange={workspaceLayout==='split'?setEditorWidth:setEditorShare} onDragging={setDragging}/>}
         <section className={styles.results} aria-label="HDL simulation results" hidden={workspaceLayout==='tabs'&&workspacePanel!=='results'}>
           <div className={styles.resultsHeader}>
             <div className={styles.tabs} role="tablist" aria-label="HDL output">{!playground && <button type="button" role="tab" aria-selected={panel==='tests'} onClick={()=>setPanel('tests')}><CheckCheck size={14}/>Test results</button>}<button type="button" role="tab" aria-selected={panel==='console'} onClick={()=>setPanel('console')}><Terminal size={14}/>Console</button><button type="button" role="tab" aria-selected={panel==='waveforms'} onClick={()=>setPanel('waveforms')}><Waves size={15}/>Waveforms</button><button type="button" role="tab" aria-selected={panel==='schematic'} onClick={()=>setPanel('schematic')}><Code2 size={15}/>Schematic</button></div>

@@ -81,8 +81,8 @@
   .body { grid-template-columns:minmax(0,1fr); }
   .body > .resizeHandle,.problem { display:none; }
   .workspace .descriptionToggle { display:inline-flex; }
-  .workspace[data-description-open=true] .problem { display:block; }
-  .workspace[data-description-open=true] .coding { display:none; }
+  .workspace[data-description-open=true] .body { grid-template-rows:auto minmax(0,1fr); }
+  .workspace[data-description-open=true] .problem { display:block; max-block-size:min(28dvh,210px); border-bottom:1px solid var(--line); }
   .workspaceTools strong { display:none; }
   .problemContent { padding:18px; }
   .toolbar { gap:6px; }

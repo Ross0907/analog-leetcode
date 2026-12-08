@@ -13,6 +13,22 @@ For a custom hostname, add it in Pages before setting the corresponding DNS reco
 
 To prepare a local Pages bundle, run `npm run build` followed by `node scripts/prepare-pages.mjs`. The Pages files and Wrangler configuration are generated in `out/pages`.
 
+Build from the intended release commit in a clean checkout. For a manual PowerShell deployment, run the following from the repository root after preparing the bundle. Wrangler reads the release commit from that checkout.
+
+```powershell
+if (git status --porcelain) { throw 'Commit or set aside local edits, then rebuild the Pages bundle.' }
+$release = git rev-parse --verify HEAD
+if ($LASTEXITCODE) { throw 'The release commit is unavailable in this checkout.' }
+$pages = Get-Content -Raw -LiteralPath out/pages/wrangler.json | ConvertFrom-Json
+Push-Location -LiteralPath out/pages
+try {
+    node ../../node_modules/wrangler/bin/wrangler.js pages deploy --project-name $pages.name --branch main --no-bundle --commit-hash $release
+    if ($LASTEXITCODE) { throw 'Cloudflare Pages deployment failed.' }
+} finally {
+    Pop-Location
+}
+```
+
 ## Required production configuration
 
 In the **application repository**, open Settings → Secrets and variables → Actions. Configure:
