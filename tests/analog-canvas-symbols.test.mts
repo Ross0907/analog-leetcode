@@ -163,20 +163,24 @@ test('op-amp triangle keeps its catalog proportions across pin spans, rotations 
   }
 });
 
-test('wide op-amp polarity marks clear the input edge and remain inside the triangle', () => {
+test('wide op-amp polarity marks sit beside their pins with clearance at the smallest pitch', () => {
   const source = manifest.symbols['opamp-wide'];
   const original = JSON.stringify(source);
   const primitives = analogPrimitives(source);
   const body = primitives.find((primitive: { kind: string }) => primitive.kind === 'path').bounds;
   const marks = primitives.filter((primitive: { part?: string }) => primitive.part?.includes('input-polarity'));
   assert.equal(marks.length, 3);
-  for (const { from, to } of marks) {
+  for (const { from, to, lineWidth } of marks) {
+    const centerY = (from.y + to.y) / 2;
+    const pin = source.pins.find((pin: { name: string }) => pin.name === (centerY > 0 ? 'IN+' : 'IN-'));
+    assert(Math.abs(pin.at.y - centerY) <= 3, 'The mark must sit next to its own input row.');
     for (const point of [from, to]) {
       const inset = point.x - body.x;
       const slope = body.height / (2 * body.width);
       const outlineDistance = (body.height / 2 - slope * inset - Math.abs(point.y)) / Math.hypot(1, slope);
-      assert(inset >= 10, 'The mark must clear the input edge.');
-      assert(outlineDistance >= 8.5, 'The mark must clear the sloping outline.');
+      const halfStrokes = (2 + lineWidth) / 2;
+      assert(inset * .4 > halfStrokes, 'The mark must clear the input edge.');
+      assert(outlineDistance * .4 > halfStrokes, 'The mark must clear the sloping outline.');
     }
   }
   assert(marks.filter((mark: { part: string }) => mark.part === 'input-polarity').every((mark: { from: { y: number } }) => mark.from.y > 0));

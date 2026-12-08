@@ -90,31 +90,45 @@ test('probe size and lead length track the native zoom while capture stays besid
   await expect(overlay).toHaveAttribute('transform', /^translate/u);
   const geometry = () => frame.evaluate(() => {
     const api = (window as Window & { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    const camera = api.getViewportTransform();
     const probe = window.frameElement!.parentElement!.querySelector<SVGGElement>('[data-grip]')!;
     const marker = probe.parentElement as unknown as SVGGElement;
     const point = marker.transform.baseVal.getItem(0).matrix;
     const canvas = document.querySelector('canvas')!.getBoundingClientRect();
     const position = marker.getCTM()!;
     return {
-      scale: (api.screenX(16384) - api.screenX(-16384)) / 32768,
+      scale: camera.scale,
       gripScale: probe.getCTM()!.a,
       lead: marker.querySelector('[data-lead]')!.getAttribute('d'),
-      error: Math.hypot(position.e - canvas.left - api.screenX(point.e), position.f - canvas.top - api.screenY(point.f)),
+      error: Math.hypot(position.e - canvas.left - camera.x - point.e * camera.scale, position.f - canvas.top - camera.y - point.f * camera.scale),
     };
   });
   const before = await geometry();
-  for (const deltaY of [-120, -120, 120]) {
+  for (const [deltaY, events] of [[-4, 1], [-120, 12], [120, 12]]) {
     const previous = await geometry();
-    await frame.evaluate(delta => {
+    const gesture = await frame.evaluate(async ({ deltaY, events }) => {
+      const api = (window as Window & { CircuitJS1: CircuitJsApi }).CircuitJS1;
       const canvas = document.querySelector('canvas')!;
-      for (let count = 0; count < 12; count++) canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: delta, ctrlKey: true, bubbles: true, cancelable: true }));
-    }, deltaY);
-    await expect.poll(async () => (await geometry()).gripScale).not.toBe(previous.gripScale);
+      const rect = canvas.getBoundingClientRect();
+      const pointer = { clientX: Math.round(rect.left + rect.width * .65), clientY: Math.round(rect.top + rect.height * .4) };
+      const x = pointer.clientX - rect.left, y = pointer.clientY - rect.top;
+      const original = api.getViewportTransform();
+      for (let count = 0; count < events; count++) {
+        canvas.dispatchEvent(new WheelEvent('wheel', { ...pointer, deltaY, ctrlKey: true, bubbles: true, cancelable: true }));
+      }
+      await new Promise<void>(resolve => window.parent.requestAnimationFrame(() => resolve()));
+      const camera = api.getViewportTransform();
+      const anchorError = Math.hypot((x - camera.x) / camera.scale - (x - original.x) / original.scale,
+        (y - camera.y) / camera.scale - (y - original.y) / original.scale);
+      return { factor: camera.scale / original.scale, anchorError };
+    }, { deltaY, events });
+    expect(gesture.factor).toBeCloseTo(1.18 ** (-Math.max(-100, Math.min(100, deltaY * events)) / 100), 8);
+    expect(gesture.anchorError).toBeLessThan(0.00001);
     const actual = await geometry();
-    expect(actual.scale - previous.scale).toBeCloseTo(-Math.sign(deltaY) * .2, 3);
-    expect(actual.gripScale / before.gripScale).toBeCloseTo(actual.scale / before.scale, 4);
+    expect(actual.gripScale).not.toBe(previous.gripScale);
+    expect(actual.gripScale / before.gripScale).toBeCloseTo(actual.scale / before.scale, 6);
     expect(actual.lead).toBe(before.lead);
-    expect(actual.error).toBeLessThan(2);
+    expect(actual.error).toBeLessThan(0.001);
   }
   const start = Date.now();
   await page.getByRole('button', { name: 'Capture all probes', exact: true }).click();

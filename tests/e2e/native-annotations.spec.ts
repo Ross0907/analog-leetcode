@@ -32,6 +32,29 @@ async function hoverCaption(page: Page, x: number, y: number, expectedType: stri
   }).toBe(expectedType);
 }
 
+test('viewport zoom paints immediately without advancing the running circuit', async ({ page }) => {
+  await open(page);
+  const zoom = await page.evaluate(() => {
+    const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    const before = api.getViewportTransform();
+    const time = api.getTime();
+    const previousUpdate = api.onupdate;
+    let paints = 0;
+    api.onupdate = current => { paints++; previousUpdate?.(current); };
+    try {
+      api.zoomAt(1.1, 200, 100);
+      const after = api.getViewportTransform();
+      return { paints, factor: after.scale / before.scale, elapsed: api.getTime() - time, running: api.isRunning() };
+    } finally {
+      api.onupdate = previousUpdate;
+    }
+  });
+  expect(zoom.paints).toBe(1);
+  expect(zoom.factor).toBeCloseTo(1.1, 8);
+  expect(zoom.elapsed).toBe(0);
+  expect(zoom.running).toBe(true);
+});
+
 test('value text drags independently, saves and undoes; double click changes the real native value',async({page})=>{
   await open(page); const start=await point(page,240,60), end=await point(page,270,20);
   const initial=await xml(page);
@@ -98,7 +121,7 @@ test('op-amp marks clear the triangle and long saved connections draw as wires',
     if (!renderer.draw(context, opAmp, true)) throw new Error('Wide op-amp presentation unavailable.');
 
     function inkRuns(y: number) {
-      const { data } = context.getImageData(0, Math.round(y), canvas.width, 1);
+      const { data } = context.getImageData(0, Math.floor(y), canvas.width, 1);
       const runs: Array<{ start: number; end: number }> = [];
       for (let x = 0; x < canvas.width; x++) {
         if (data[4 * x + 3] < 128) continue;
@@ -112,7 +135,7 @@ test('op-amp marks clear the triangle and long saved connections draw as wires',
     const [back, output] = inkRuns(centerY);
     const markGaps = [0, 1].map(pin => {
       const inputOffset = opAmp.getPostY(pin) - opAmp.getPostY(2);
-      const [edge, mark, slope] = inkRuns(centerY + inputOffset * 0.4);
+      const [edge, mark, slope] = inkRuns(centerY + inputOffset * 0.85);
       return mark && slope ? [mark.start - edge.end, slope.start - mark.end] : [];
     });
     const outputX = inputX + opAmp.getPostX(2) - opAmp.getPostX(0);
@@ -134,7 +157,7 @@ test('op-amp marks clear the triangle and long saved connections draw as wires',
   for (const input of geometry.inputEnds) expect(Math.abs((input ?? 0) - 16)).toBeLessThan(2);
   for (const gaps of geometry.markGaps) {
     expect(gaps).toHaveLength(2);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(2);
   }
 });
 

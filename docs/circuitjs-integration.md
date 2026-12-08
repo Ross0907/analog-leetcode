@@ -8,7 +8,7 @@ Common symbol bodies and palette previews use 17 actual definitions from Analog 
 
 The separately attributed, 22-symbol KiCad 9.0.9 collection supplies fallback graphics. Unsupported variants, including four-terminal MOS artwork, retain native rendering. Source, license and provenance materials live in `public/analog-canvas/` and `public/kicad/`; see [Analog Canvas symbols](analog-canvas-symbols.md) and [KiCad fallback symbols](kicad-symbols.md). Import/export remains CircuitJS format, and native SVG export uses the upstream exporter.
 
-Presentation flags disable voltage colouring, current dots and power colouring on initial load, restore and import. Ctrl/Cmd + wheel batches deltas into at most one native zoom step per animation frame. Plain wheel scrolls the containing application. The quick component palette invokes the upstream Draw command; it does not create or maintain a second circuit graph.
+Presentation flags disable voltage colouring, current dots and power colouring on initial load, restore and import. Ctrl/Cmd + wheel combines fractional deltas into one cursor-centred canvas paint per animation frame. The canvas and probes use the same camera transform. The snap grid repeats a cached dot tile, and viewport paints leave simulation stepping to its regular timer. Plain wheel scrolls the containing application. The quick component palette invokes the upstream Draw command; it does not create or maintain a second circuit graph.
 
 ## Native editing interactions
 

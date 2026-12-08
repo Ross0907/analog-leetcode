@@ -57,8 +57,7 @@ export function SchematicProbeOverlay({ api, frame, probes, disabled, onChange, 
       if (modalOpen !== obscured) overlay.style.visibility = modalOpen ? 'hidden' : '';
       obscured = modalOpen;
       if (obscured) return;
-      // Sample a wide span because the native screen projection rounds each coordinate to an integer.
-      const zoom = (native.screenX(16384) - native.screenX(-16384)) / 32768;
+      const { scale: zoom, x: offsetX, y: offsetY } = native.getViewportTransform();
       if (!(zoom > 0)) return;
       if (zoomRef.current.api !== native || !zoomRef.current.initial) zoomRef.current = { api: native, initial: zoom, ratio: 1 };
       const initialZoom = zoomRef.current.initial;
@@ -66,7 +65,7 @@ export function SchematicProbeOverlay({ api, frame, probes, disabled, onChange, 
       if (enabled.length) {
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
-        const camera = `translate(${rect.left + native.screenX(0)} ${rect.top + native.screenY(0)}) scale(${zoom})`;
+        const camera = `translate(${rect.left + offsetX} ${rect.top + offsetY}) scale(${zoom})`;
         if (camera !== cameraKey) {
           cameraKey = camera;
           viewport.setAttribute('transform', camera);

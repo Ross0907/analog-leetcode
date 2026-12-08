@@ -566,23 +566,26 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         events.forEach((event) => nativeDocument.addEventListener(event, click, true));
         let zoomFrame = 0;
         let wheelZoom = 0;
+        let zoomPointer: WheelEvent;
         const wheel = (event: WheelEvent) => {
           // Native iframe wheel events cannot scroll their parent document.
-          // Modified gestures call the native zoom command without browser zoom.
           if ((event.target as Element | null)?.tagName !== 'CANVAS') return;
           event.preventDefault(); event.stopImmediatePropagation();
           const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
           const delta = event.deltaY * unit;
           if (!delta || !Number.isFinite(delta)) return;
           if (event.ctrlKey || event.metaKey) {
-            // Trackpad events can outpace paints. Accumulate small deltas and issue at most one native step per frame.
-            if (wheelZoom && Math.sign(wheelZoom) !== Math.sign(delta)) wheelZoom = 0;
-            wheelZoom = Math.max(-40, Math.min(40, wheelZoom + delta));
-            if (Math.abs(wheelZoom) >= 40 && !zoomFrame) {
+            // Merge trackpad events into one paint while preserving fractional movement.
+            wheelZoom += delta;
+            zoomPointer = event;
+            if (!zoomFrame) {
               zoomFrame = requestAnimationFrame(() => {
                 zoomFrame = 0;
-                if (Math.abs(wheelZoom) >= 40) api.zoomCircuit(wheelZoom < 0 ? 1 : -1);
+                const pixels = Math.max(-100, Math.min(100, wheelZoom));
                 wheelZoom = 0;
+                if (!pixels) return;
+                const bounds = (zoomPointer.target as HTMLCanvasElement).getBoundingClientRect();
+                api.zoomAt(1.18 ** (-pixels / 100), zoomPointer.clientX - bounds.left, zoomPointer.clientY - bounds.top);
               });
             }
             return;

@@ -168,36 +168,87 @@ replace('UIManager.java', '    void setGrid() {', `    // Draw only a presentati
         if (!(width > 0) || !(height > 0)) return;
         double startX = ((offsetX % stepX) + stepX) % stepX;
         double startY = ((offsetY % stepY) + stepY) % stepY;
-        g.context.save();
-        try {
-            g.context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-            g.context.beginPath();
-            g.context.rect(0, 0, width, height);
-            g.context.clip();
-            g.context.setFillStyle("#323740");
-            g.context.beginPath();
-            for (double x = startX; x < width; x += stepX) {
-                for (double y = startY; y < height; y += stepY) {
-                    g.context.moveTo(x + .65, y);
-                    g.context.arc(x, y, .65, 0, 2 * Math.PI);
-                }
-            }
-            g.context.fill();
-        } finally {
-            g.context.restore();
-        }
+        paintAnaCodeGrid(g.context, pixelRatio, stepX, stepY, startX, startY,
+            width, height, anacodeLight ? "#dce2e8" : "#323740");
     }
 
+    // Repeat one rasterized dot instead of constructing a path for every snap point.
+    private native void paintAnaCodeGrid(com.google.gwt.canvas.dom.client.Context2d context,
+        double pixelRatio, double stepX, double stepY, double startX, double startY,
+        double width, double height, String color) /*-{
+        var tileWidth = Math.ceil(stepX * pixelRatio);
+        var tileHeight = Math.ceil(stepY * pixelRatio);
+        var grid = context.anacodeGrid;
+        if (!grid || grid.width !== tileWidth || grid.height !== tileHeight ||
+            grid.pixelRatio !== pixelRatio || grid.color !== color) {
+            var tile = $doc.createElement("canvas");
+            tile.width = tileWidth;
+            tile.height = tileHeight;
+            var dot = tile.getContext("2d");
+            dot.fillStyle = color;
+            dot.arc(tileWidth / 2, tileHeight / 2, .65 * pixelRatio, 0, 2 * Math.PI);
+            dot.fill();
+            grid = context.anacodeGrid = {
+                width: tileWidth, height: tileHeight, pixelRatio: pixelRatio,
+                color: color, pattern: context.createPattern(tile, "repeat")
+            };
+        }
+        var scaleX = stepX / tileWidth, scaleY = stepY / tileHeight;
+        var offsetX = startX - stepX / 2, offsetY = startY - stepY / 2;
+        context.save();
+        context.setTransform(pixelRatio * scaleX, 0, 0, pixelRatio * scaleY,
+            pixelRatio * offsetX, pixelRatio * offsetY);
+        context.fillStyle = grid.pattern;
+        context.fillRect(-offsetX / scaleX, -offsetY / scaleY, width / scaleX, height / scaleY);
+        context.restore();
+    }-*/;
+
     void setGrid() {`);
+replace('UIManager.java', '    public void updateCircuit() {', `    public void updateCircuit() { updateCircuit(true); }
+
+    // Viewport paints share the normal canvas and paint hook, leaving the solver on its timer.
+    void updateCircuit(boolean advanceSimulation) {`);
+replace('UIManager.java', '        if (app.analyzeFlag || app.dcAnalysisFlag) {',
+  '        if (advanceSimulation && (app.analyzeFlag || app.dcAnalysisFlag)) {');
+replace('UIManager.java', '        if (app.sim.needsStamp && app.simRunning) {',
+  '        if (advanceSimulation && app.sim.needsStamp && app.simRunning) {');
+replace('UIManager.java', '        if (app.simRunning) {\n            if (app.sim.needsStamp)',
+  '        if (advanceSimulation && app.simRunning) {\n            if (app.sim.needsStamp)');
+replace('UIManager.java', '        if (app.simRunning) {\n            if (lastTime != 0)',
+  '        if (!advanceSimulation) CircuitElm.currentMult = 0;\n        if (advanceSimulation && app.simRunning) {\n            if (lastTime != 0)');
+replace('UIManager.java', '        } else {\n            lastTime = 0;',
+  '        } else if (advanceSimulation) {\n            lastTime = 0;');
+replace('UIManager.java', '        if (app.dcAnalysisFlag) {\n            app.dcAnalysisFlag = false;',
+  '        if (advanceSimulation && app.dcAnalysisFlag) {\n            app.dcAnalysisFlag = false;');
 // The component palette delegates directly to the same upstream Draw command.
 replace('JSInterface.java', '    String getStopMessage() { return app.stopMessage; }', `    String getStopMessage() { return app.stopMessage; }
     void addElement(String type) {
         app.commands.menuPerformed("main", type);
         app.mouse.anacodeGroundSources = type.equals("DCVoltageElm") || type.equals("ACVoltageElm") || type.equals("BatteryElm") || type.equals("CurrentElm");
     }
-    void zoomCircuit(int direction) { app.commands.menuPerformed("zoom", direction > 0 ? "zoomin" : "zoomout"); }`);
+    void zoomCircuit(int direction) { app.commands.menuPerformed("zoom", direction > 0 ? "zoomin" : "zoomout"); }
+    com.google.gwt.core.client.JavaScriptObject getViewportTransform() {
+        return viewportTransform(app.transform[0], app.transform[4], app.transform[5]);
+    }
+    private native com.google.gwt.core.client.JavaScriptObject viewportTransform(double scale, double x, double y) /*-{
+        return { scale: scale, x: x, y: y };
+    }-*/;
+    void zoomAt(double factor, double x, double y) {
+        double[] transform = app.transform;
+        double oldScale = transform[0];
+        if (!(oldScale > 0) || !(factor > 0) || !Double.isFinite(factor) || !Double.isFinite(x) || !Double.isFinite(y)) return;
+        double scale = Math.max(.2, Math.min(2.5, oldScale * factor));
+        if (scale == oldScale) return;
+        double ratio = scale / oldScale;
+        transform[0] = transform[3] = scale;
+        transform[4] = x + (transform[4] - x) * ratio;
+        transform[5] = y + (transform[5] - y) * ratio;
+        app.ui.updateCircuit(false);
+    }`);
 replace('JSInterface.java', '\t$wnd.CircuitJS1 = {', `\t$wnd.CircuitJS1 = {
             zoomCircuit: $entry(function(direction) { that.@com.lushprojects.circuitjs1.client.JSInterface::zoomCircuit(I)(direction); }),
+            getViewportTransform: $entry(function() { return that.@com.lushprojects.circuitjs1.client.JSInterface::getViewportTransform()(); }),
+            zoomAt: $entry(function(factor, x, y) { that.@com.lushprojects.circuitjs1.client.JSInterface::zoomAt(DDD)(factor, x, y); }),
             addElement: $entry(function(type) { that.@com.lushprojects.circuitjs1.client.JSInterface::addElement(Ljava/lang/String;)(type); }),`);
 // Editing extensions delegate to native elements, routing, junction splitting,
 // value validation and undo. No alternate electrical representation is added.
@@ -449,7 +500,6 @@ replace('UIManager.java', 'CircuitElm.whiteColor = new Color("#d2d8df");', 'Circ
 replace('UIManager.java', 'CircuitElm.lightGrayColor = new Color("#aab2bf");', 'CircuitElm.lightGrayColor = new Color(anacodeLight ? "#56616e" : "#aab2bf");');
 replace('UIManager.java', 'g.setColor("#17191d");', 'g.setColor(anacodeLight ? "#fafbfc" : "#17191d");');
 replace('UIManager.java', 'cv.getElement().getStyle().setBackgroundColor("#17191d");', 'cv.getElement().getStyle().setBackgroundColor(anacodeLight ? "#fafbfc" : "#17191d");');
-replace('UIManager.java', 'g.context.setFillStyle("#323740");', 'g.context.setFillStyle(anacodeLight ? "#dce2e8" : "#323740");');
 replace('UIManager.java', 'g.setColor(menus.printableCheckItem.getState() ? "#eee" : "#111");', 'g.setColor(menus.printableCheckItem.getState() ? "#eee" : anacodeLight ? "#edf2f7" : "#20242b");');
 replace('UIManager.java', '    Color getBackgroundColor() {\n\tif (menus.printableCheckItem.getState())\n\t    return Color.white;\n\treturn Color.black;\n    }', '    Color getBackgroundColor() {\n\tif (menus.printableCheckItem.getState())\n\t    return Color.white;\n\treturn new Color(anacodeLight ? "#fafbfc" : "#17191d");\n    }');
 replaceEvery('VoltageElm.java', 'g.setColor(needsHighlight() ? selectColor : Color.gray);', 'g.setColor(needsHighlight() ? selectColor : whiteColor);', 2);

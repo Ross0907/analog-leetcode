@@ -64,6 +64,9 @@ export interface CircuitJsApi {
   screenY(y: number): number;
   /** Positive zooms in; negative zooms out through the upstream zoom command. */
   zoomCircuit(direction: number): void;
+  getViewportTransform(): { scale: number; x: number; y: number };
+  /** Multiply the canvas scale around a canvas-local point in CSS pixels. */
+  zoomAt(factor: number, x: number, y: number): void;
   onanalyze?: (api: CircuitJsApi) => void;
   onupdate?: (api: CircuitJsApi) => void;
   ontimestep?: (api: CircuitJsApi) => void;

@@ -28,12 +28,15 @@ export function analogPrimitives(symbol, closed = false) {
   const variant = symbol.variants?.find((item) => item.id === symbol.defaultVariantId);
   const primitives = [...symbol.primitives.filter((primitive) => !variant?.hiddenPrimitiveParts?.includes(primitive.part)), ...(variant?.additionalPrimitives ?? [])];
   if (symbol.id === 'opamp-wide') {
-    // Give both signs clearance from the input edge and the sloping outline.
+    // Keep signs beside their input rows with a clear gap inside the outline.
     return primitives.map((primitive) => {
       if (primitive.kind !== 'line' || !primitive.part?.includes('input-polarity')) return primitive;
-      const towardCenter = primitive.from.y < 0 ? 6 : -6;
-      const move = (point) => ({ x: point.x + 8.75, y: point.y + towardCenter });
-      return { ...primitive, from: move(primitive.from), to: move(primitive.to) };
+      const side = Math.sign(primitive.from.y);
+      const move = (point) => ({
+        x: -22.5 + (point.x + 23.75) * (5 / 6),
+        y: side * 17 + (point.y - side * 14) * (5 / 6),
+      });
+      return { ...primitive, from: move(primitive.from), to: move(primitive.to), lineWidth: 1.5 };
     });
   }
   if (closed && isSwitch(symbol)) {
@@ -133,8 +136,7 @@ function compilePrimitive(source) {
 }
 export function drawAnalogPrimitive(context, source, symbolScale = 1) {
   const { primitive, path } = compilePrimitive(source);
-  // Every outline, plate and lead matches the two-world-unit native wire pen.
-  context.lineWidth = 2 / symbolScale;
+  context.lineWidth = (primitive.lineWidth ?? 2) / symbolScale;
   context.lineCap = primitive.style?.lineCap ?? 'butt'; context.lineJoin = primitive.style?.lineJoin ?? 'miter';
   context.miterLimit = primitive.style?.miterLimit ?? 10;
   if (primitive.fill === 'foreground') context.fill(path);
@@ -167,7 +169,7 @@ export function drawSourceWaveform(context, waveform, center, scale = 1) {
 export function analogSvg(symbol) {
   const point = (p) => `${p.x},${p.y}`;
   const elements = analogPrimitives(symbol).map(uniformBar).map((p) => {
-    const style = `fill="${p.fill === 'foreground' ? '#252b32' : 'none'}" stroke="${p.stroke === 'none' ? 'none' : '#252b32'}" stroke-width="2" stroke-linecap="${p.style?.lineCap ?? 'butt'}" stroke-linejoin="${p.style?.lineJoin ?? 'miter'}"`;
+    const style = `fill="${p.fill === 'foreground' ? '#252b32' : 'none'}" stroke="${p.stroke === 'none' ? 'none' : '#252b32'}" stroke-width="${p.lineWidth ?? 2}" stroke-linecap="${p.style?.lineCap ?? 'butt'}" stroke-linejoin="${p.style?.lineJoin ?? 'miter'}"`;
     if (p.kind === 'line') return `<line x1="${p.from.x}" y1="${p.from.y}" x2="${p.to.x}" y2="${p.to.y}" ${style}/>`;
     if (p.kind === 'path') return `<path d="${p.data}" ${style}/>`;
     if (p.kind === 'circle') return `<circle cx="${p.center.x}" cy="${p.center.y}" r="${p.radius}" ${style}/>`;
