@@ -132,22 +132,25 @@ test('every symbol outline matches the native wire pen after fitting', () => {
   } finally { if(original)Object.assign(globalThis,{Path2D:original});else Reflect.deleteProperty(globalThis,'Path2D'); }
 });
 
-test('wide op-amp shortens its leads without moving or swapping native posts', () => {
+test('op-amp triangle keeps its catalog proportions across pin spans, rotations and flips', () => {
   const source = manifest.symbols['opamp-wide'];
   const body = source.primitives.find((primitive: { kind: string }) => primitive.kind === 'path').bounds;
   for (const span of [32,48,64,80,128,176,240]) for (const flip of [1,-1]) for (const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
     const posts = [[0,-16*flip],[0,16*flip],[span,0]].map(([x,y]) => ({x:x*Math.cos(angle)-y*Math.sin(angle),y:x*Math.sin(angle)+y*Math.cos(angle)}));
     const element = {getType:()=> 'OpAmpElm',getPostCount:()=>3,getPostX:(p:number)=>posts[p].x,getPostY:(p:number)=>posts[p].y};
     const definition=analogSymbolDefinition(element), placed=analogPlacement(manifest.symbols[definition[0]],definition,element);
+    if (span < 56) {
+      assert.equal(placed, null, 'A compact span must fall back to native drawing.');
+      continue;
+    }
     assert(placed);
     assert.equal(definition[0],'opamp-wide');
     assert.deepEqual(placed.posts, posts);
     const axialScale = Math.hypot(placed.matrix[0], placed.matrix[1]);
     const heightScale = Math.hypot(placed.matrix[2], placed.matrix[3]);
     assert(Math.abs(heightScale - .8) < 1e-10, 'The body must keep its original height.');
-    if (span >= 64) assert(axialScale > heightScale, 'A wider body shortens both input leads and the output lead.');
+    assert(Math.abs(axialScale - heightScale) < 1e-10, 'Long spans must extend the leads without changing the triangle.');
     assert(body.width * axialScale < span, 'The body must leave room for the leads.');
-    assert(body.width * axialScale < 2 * body.height * heightScale, 'Long spans must not produce an excessively wide body.');
     const drawn=placed.pins.map((pin:{x:number;y:number}) => ({x:placed.matrix[0]*pin.x+placed.matrix[2]*pin.y+placed.matrix[4],y:placed.matrix[1]*pin.x+placed.matrix[3]*pin.y+placed.matrix[5]}));
     assert(Math.hypot(drawn[0].x-posts[0].x,drawn[0].y-posts[0].y) < Math.hypot(drawn[0].x-posts[1].x,drawn[0].y-posts[1].y));
     for(const index of [0,1]) {

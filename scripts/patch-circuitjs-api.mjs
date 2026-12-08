@@ -119,6 +119,11 @@ replace('Graphics.java', '\t\t  context.fillText(s, x, y);', `                  
 for (const element of ['ce', 'stopHighlightElm', 'mouse.dragElm']) {
   replace('UIManager.java', element + '.draw(g);', element + '.drawWithKiCad(g);');
 }
+// Floating pin letters collide with wires and net names in either schematic color mode.
+replace('TransistorElm.java', 'if (needsHighlight() || isCreating()) {\n\t\tg.setColor(whiteColor);',
+  'if (!g.anacodeSchematicDrawing && (needsHighlight() || isCreating())) {\n\t\tg.setColor(whiteColor);');
+replace('MosfetElm.java', '// label pins when highlighted\n\t\tif (needsHighlight() || isCreating()) {',
+  '// Preserve the explicit bulk label on four-pin devices.\n\t\tif ((!g.anacodeSchematicDrawing || hasBodyTerminal()) && (needsHighlight() || isCreating())) {');
 
 // Match the native wires and fallback symbols to the official artwork without
 // changing terminal positions, hit tolerances, bus widths or scope plots.
@@ -517,6 +522,19 @@ replace('JSInterface.java', '    String getTheme()', `    int stepSimulation(int
         int changed = 0;
         java.util.Vector<CircuitElm> originals = new java.util.Vector<CircuitElm>(app.elmList);
         for (CircuitElm element : originals) {
+            if (element.getPostCount() == 3 && (element instanceof TransistorElm || element instanceof MosfetElm)) {
+                int dx = element.x2 - element.x, dy = element.y2 - element.y;
+                if ((dx != 0 && dy != 0) || Math.abs(dx) + Math.abs(dy) <= 32) continue;
+                int originalX = element.x, originalY = element.y;
+                element.x = element.x2 - Integer.signum(dx) * 32;
+                element.y = element.y2 - Integer.signum(dy) * 32;
+                element.setPoints();
+                WireElm wire = new WireElm(originalX, originalY);
+                wire.x2 = element.x; wire.y2 = element.y; wire.setPoints();
+                app.elmList.add(wire);
+                changed++;
+                continue;
+            }
             if (element.getPostCount() != 2 || !(element instanceof ResistorElm || element instanceof CapacitorElm || element instanceof InductorElm || element instanceof VoltageElm || element instanceof CurrentElm || element instanceof BatteryElm)) continue;
             int x1 = element.getPost(0).x, y1 = element.getPost(0).y, x2 = element.getPost(1).x, y2 = element.getPost(1).y;
             if ((x1 != x2 && y1 != y2) || Math.abs(x2-x1) + Math.abs(y2-y1) <= 64) continue;
@@ -793,10 +811,10 @@ replace('CircuitElm.java', '        this.getLabelStyle = $entry(', `        this
         this.getLabelStyle = $entry(`);
 replace('CircuitElm.java', '            g.drawString(s, xc-w/2, yc-abs(dpy)-2);', '            anacodeDrawValue(g,s,xc-w/2,yc-abs(dpy)-2,w);');
 replace('CircuitElm.java', '            g.drawString(s, xx, yc+dpy+ya);', '            anacodeDrawValue(g,s,xx,yc+dpy+ya,w);');
-// Op-amp's generic first resize handle is an internal geometry anchor halfway
-// between its inputs. Selection marks belong only to its three real posts.
+// The generic resize handles use drawing anchors for these devices.
+// Mark the actual terminals, including the bulk connection on four-pin MOSFETs.
 replace('CircuitElm.java', '    void drawHandles(Graphics g, Color c) {', `    void drawHandles(Graphics g, Color c) {
-        if (this instanceof OpAmpElm) {
+        if (this instanceof OpAmpElm || this instanceof TransistorElm || this instanceof MosfetElm) {
             g.setColor(c);
             for (int i=0;i<getPostCount();i++) { Point p=getPost(i); g.drawRect(p.x-3,p.y-3,6,6); }
             return;

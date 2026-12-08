@@ -78,10 +78,9 @@ export function analogPlacement(symbol, definition, element) {
   const length = (p, q) => Math.hypot(q.x - p.x, q.y - p.y);
   const sourceLength = length(pins[a], pins[b]), targetLength = length(posts[a], posts[b]);
   if (sourceLength < 1e-6 || targetLength < 2) return null;
-  // Most bodies stay at their canonical size and use straight lead extensions.
+  // Span beyond the fitted body belongs to the lead extensions.
   const bodyScale = symbol.id === 'resistor' || symbol.id === 'inductor-compact' ? 1.5 : 1;
   let scale = Math.min(targetLength / sourceLength, bodyScale);
-  let amplifierAxialScale;
   let reflection = 1;
   if (pins.length === 3) {
     const other = a === 0 ? 2 : 0;
@@ -90,15 +89,10 @@ export function analogPlacement(symbol, definition, element) {
     reflection = sc * tc < 0 ? -1 : 1;
     scale = Math.min(scale, Math.abs(tc / targetLength) / Math.abs(sc / sourceLength));
     if (amplifier) {
-      // Match the real input pitch so the leads stay straight through rotation
-      // and flip. Wider spans grow along the signal axis, keeping the original
-      // height and capping the width so distant posts do not dominate the body.
+      // One scale preserves the catalog triangle and its polarity marks.
+      // Match input pitch for straight leads and use native drawing if it cannot fit.
       scale = targetLength / sourceLength;
-      const sourceSpan = Math.abs(sc / sourceLength);
-      const span = Math.abs(tc / targetLength);
-      const availableScale = span / sourceSpan;
-      if (availableScale < scale / 2) return null;
-      amplifierAxialScale = Math.min(availableScale, Math.max(scale, availableScale * 0.9), scale * 2.25);
+      if (Math.abs(sc / sourceLength) * scale > Math.abs(tc / targetLength) + 1e-6) return null;
     }
     // The upstream transistor geometry is unchanged. Its collector/emitter
     // terminal axis stays aligned with the actual native post axis.
@@ -108,9 +102,7 @@ export function analogPlacement(symbol, definition, element) {
   const c = cos * scale, s = sin * scale;
   const center = { x: (pins[a].x + pins[b].x) / 2, y: (pins[a].y + pins[b].y) / 2 };
   const target = { x: (posts[a].x + posts[b].x) / 2, y: (posts[a].y + posts[b].y) / 2 };
-  const axialScale = amplifierAxialScale ?? scale;
-  const ax = cos * axialScale, ay = sin * axialScale;
-  const matrix = [ax, ay, -s * reflection, c * reflection, target.x - ax * center.x + s * center.y * reflection, target.y - ay * center.x - c * center.y * reflection];
+  const matrix = [c, s, -s * reflection, c * reflection, target.x - c * center.x + s * center.y * reflection, target.y - s * center.x - c * center.y * reflection];
   if (amplifier) {
     // Center its three-pin envelope between the real input and output posts.
     // Both input extensions remain straight along the symbol's horizontal axis.
@@ -141,18 +133,12 @@ function compilePrimitive(source) {
   primitivePaths.set(source, compiled);
   return compiled;
 }
-export function drawAnalogPrimitive(context, source, symbolScale = 1, transform = undefined) {
-  const { primitive, path: original } = compilePrimitive(source);
+export function drawAnalogPrimitive(context, source, symbolScale = 1) {
+  const { primitive, path } = compilePrimitive(source);
   // Every outline, plate and lead matches the two-world-unit native wire pen.
   context.lineWidth = 2 / symbolScale;
   context.lineCap = primitive.style?.lineCap ?? 'butt'; context.lineJoin = primitive.style?.lineJoin ?? 'miter';
   context.miterLimit = primitive.style?.miterLimit ?? 10;
-  let path = original;
-  if (transform) {
-    const placed = new Path2D();
-    placed.addPath(path, transform);
-    path = placed;
-  }
   if (primitive.fill === 'foreground') context.fill(path);
   if (primitive.stroke !== 'none') context.stroke(path);
 }
@@ -205,29 +191,39 @@ export async function createAnalogCanvasRenderer() {
     const { symbol, placement: { matrix, pins, posts } } = entry;
     context.save();
     try {
-      context.strokeStyle = context.fillStyle = theme === 'light' ? selected ? '#a96809' : '#252b32' : selected ? '#e4b568' : '#d2d8df';
-      context.lineWidth = 2; context.beginPath();
-      pins.forEach((pin, index) => {
+      const ink = theme === 'light' ? '#252b32' : '#d2d8df';
+      const highlight = theme === 'light' ? '#a96809' : '#e4b568';
+      const transistor = ['npn', 'pnp', 'nmos', 'pmos'].includes(symbol.id);
+      context.lineWidth = 2;
+      const extend = (pin, index) => {
         const x = matrix[0] * pin.x + matrix[2] * pin.y + matrix[4], y = matrix[1] * pin.x + matrix[3] * pin.y + matrix[5], post = posts[index];
         context.moveTo(post.x, post.y);
         if (!symbol.id.startsWith('opamp') && symbol.id !== 'npn' && symbol.id !== 'pnp' && Math.abs(x - post.x) > 0.1 && Math.abs(y - post.y) > 0.1) context.lineTo(x, post.y);
         context.lineTo(x, y);
-      }); context.stroke();
+      };
+      if (transistor) {
+        // Keep the external base/gate run in wire ink when the device is highlighted.
+        context.strokeStyle = ink;
+        context.beginPath();
+        extend(pins[0], 0);
+        context.stroke();
+      }
+      context.strokeStyle = context.fillStyle = selected ? highlight : ink;
+      context.beginPath();
+      for (let index = transistor ? 1 : 0; index < pins.length; index++) extend(pins[index], index);
+      context.stroke();
       context.save();
       try {
-        // Stretch the op-amp paths before stroking so their pen still matches
-        // native wires in every direction.
-        const transform = symbol.id === 'opamp-wide' ? new DOMMatrix(matrix) : undefined;
-        if (!transform) context.transform(...matrix);
+        context.transform(...matrix);
         const closed = isSwitch(symbol) && element.getInfo()[1] === 'closed';
-        const symbolScale = transform ? 1 : Math.hypot(matrix[0], matrix[1]);
+        const symbolScale = Math.hypot(matrix[0], matrix[1]);
         const variant = closed ? `${symbol.id}:closed` : symbol.id;
         let primitives = artwork.get(variant);
         if (!primitives) {
           primitives = analogPrimitives(symbol, closed);
           artwork.set(variant, primitives);
         }
-        for (const primitive of primitives) drawAnalogPrimitive(context, primitive, symbolScale, transform);
+        for (const primitive of primitives) drawAnalogPrimitive(context, primitive, symbolScale);
       } finally { context.restore(); }
       // Keep the time-axis indicator upright regardless of source rotation.
       if (symbol.id === 'voltage-source') {

@@ -79,7 +79,7 @@ test('selected op amp has no phantom center-input handle',async({page})=>{
   expect(selected).toBe(0);await page.screenshot({path:'.tmp/native-annotations-opamp-selected.png'});
 });
 
-test('wide op amp paints short leads and separates both polarity marks from the outline', async ({ page }) => {
+test('wide op amp paints the catalog triangle and extends the leads to the native pins', async ({ page }) => {
   await open(page, `${circuit}\na 608 160 736 160 0 15 -15 1000000 0 0 100000`);
   const geometry = await page.evaluate(async () => {
     const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
@@ -115,17 +115,72 @@ test('wide op amp paints short leads and separates both polarity marks from the 
       return mark && slope ? [mark.start - edge.end, slope.start - mark.end] : [];
     });
     return {
-      inputLead: back.start - inputX,
-      outputLead: inputX + opAmp.getPostX(2) - opAmp.getPostX(0) - output.start,
+      triangleWidth: output.start - back.start,
+      outputEnd: output.end,
+      nativeOutput: inputX + opAmp.getPostX(2) - opAmp.getPostX(0),
+      inputEnds: [0, 1].map(pin => inkRuns(centerY + opAmp.getPostY(pin) - opAmp.getPostY(2))[0]?.start),
       markGaps,
     };
   });
-  expect(geometry.inputLead).toBeLessThan(30);
-  expect(geometry.outputLead).toBeLessThan(30);
+  expect(Math.abs(geometry.triangleWidth - 51.961524 * .8)).toBeLessThan(3);
+  expect(Math.abs(geometry.outputEnd - geometry.nativeOutput)).toBeLessThan(2);
+  for (const input of geometry.inputEnds) expect(Math.abs((input ?? 0) - 16)).toBeLessThan(2);
   for (const gaps of geometry.markGaps) {
     expect(gaps).toHaveLength(2);
-    expect(Math.min(...gaps)).toBeGreaterThan(8);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(6);
   }
+});
+
+test('transistor selection shows only real terminals and keeps the net labels clear', async ({ page }) => {
+  await open(page, CIRCUITJS_STARTERS['bjt-bias-across-beta']);
+  const device = await page.evaluate(() => {
+    const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    const bjt = api.getElements().find(element => element.getType() === 'TransistorElm' || element.getType() === 'NTransistorElm')!;
+    const pins = () => [0, 1, 2].map(i => ({ x: bjt.getPostX(i), y: bjt.getPostY(i) }));
+    const before = pins();
+    api.compactComponentLeads!();
+    api.ensureAnalyzed!();
+    const after = pins();
+    const extension = api.getElements().find(element => element.getType() === 'WireElm'
+      && element.getPostX(0) === before[0].x && element.getPostY(0) === before[0].y
+      && element.getPostX(1) === after[0].x && element.getPostY(1) === after[0].y);
+    return { before, after, attached: bjt.getNodeId(0) >= 0 && extension?.getNodeId(0) === bjt.getNodeId(0) };
+  });
+  expect(device.after.slice(1)).toEqual(device.before.slice(1));
+  expect(device.after[1].x - device.after[0].x).toBe(32);
+  expect(device.attached).toBe(true);
+  const midpoint = { x: device.after[1].x, y: (device.after[1].y + device.after[2].y) / 2 };
+  const target = await point(page, midpoint.x - 12, midpoint.y);
+  await page.mouse.move(target.x, target.y);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1.getHoveredElement()?.getType())).toMatch(/TransistorElm$/);
+  const painting = await page.evaluate(({ after, midpoint }) => new Promise<{ middle: number; terminalInk: number[]; labels: string[] }>(resolve => {
+    const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    const canvas = document.querySelector('canvas')!;
+    const rect = canvas.getBoundingClientRect();
+    const context = canvas.getContext('2d')!;
+    const labels: string[] = [];
+    const fillText = context.fillText;
+    context.fillText = function(text, ...args: [number, number, number?]) {
+      if (this.globalAlpha > 0) labels.push(text);
+      fillText.call(this, text, ...args);
+    };
+    const countHighlight = ({ x, y }: { x: number; y: number }, radius: number) => {
+      const sx = canvas.width / rect.width, sy = canvas.height / rect.height;
+      const data = context.getImageData(Math.round(api.screenX(x) * sx) - radius, Math.round(api.screenY(y) * sy) - radius, radius * 2 + 1, radius * 2 + 1).data;
+      let amount = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] > 140 && data[i + 1] > 65 && data[i + 2] < 130 && data[i] > data[i + 1] * 1.25) amount++;
+      return amount;
+    };
+    api.onupdate = () => {
+      api.onupdate = undefined;
+      context.fillText = fillText;
+      resolve({ middle: countHighlight(midpoint, 2), terminalInk: after.map(terminal => countHighlight(terminal, 6)), labels });
+    };
+  }), { after: device.after, midpoint });
+  expect(painting.middle).toBe(0);
+  expect(painting.terminalInk.every(amount => amount > 0)).toBe(true);
+  expect(painting.labels).toEqual(expect.arrayContaining(['vc', 've']));
+  expect(painting.labels.filter(label => /^[BCE]$/u.test(label))).toEqual([]);
 });
 
 test('live scalar wire current is solved before every accepted timestep callback',async({page})=>{
@@ -145,6 +200,28 @@ test('live scalar wire current is solved before every accepted timestep callback
 test('dark MOS presentation and rotated flag label preserve native posts and net identity',async({page})=>{
   await open(page);
   await page.evaluate(text=>{const a=(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1;a.importCircuit(text,false);a.setTheme('dark');a.setSimRunning(false);a.ensureAnalyzed?.();},neutralCircuitJsPresentation(CIRCUITJS_STARTERS['cmos-inverter-trip-point']));
+  const shortened = await page.evaluate(() => {
+    const api = (window as unknown as { CircuitJS1: CircuitJsApi }).CircuitJS1;
+    const devices = api.getElements().filter(element => /MosfetElm$/u.test(element.getType()));
+    const pinPositions = (element: (typeof devices)[number]) => [1, 2].map(pin => [element.getPostX(pin), element.getPostY(pin)]);
+    const before = devices.map(pinPositions);
+    api.compactComponentLeads!();
+    api.ensureAnalyzed!();
+    const input = api.getElements().find(element => element.getType() === 'LabeledNodeElm' && element.getLabelName() === 'in')!;
+    return {
+      before,
+      after: devices.map(pinPositions),
+      gateLengths: devices.map(element => Math.abs(element.getPostX(0) - element.getPostX(1))),
+      gates: devices.map(element => element.getNodeId(0)),
+      input: input.getNodeId(0),
+      repeatedCompaction: api.compactComponentLeads!(),
+    };
+  });
+  expect(shortened.after).toEqual(shortened.before);
+  expect(shortened.gateLengths).toEqual([32, 32]);
+  expect(shortened.input).toBeGreaterThan(0);
+  expect(shortened.gates).toEqual([shortened.input, shortened.input]);
+  expect(shortened.repeatedCompaction).toBe(0);
   const before=await page.evaluate(()=>{const a=(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1;return a.getElements().map(e=>Array.from({length:e.getPostCount()},(_,n)=>[e.getPostX(n),e.getPostY(n),e.getNodeId(n)]));});
   expect(await page.evaluate(()=>{const a=(window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1,e=a.getElements().find(e=>e.getType()==='LabeledNodeElm')!;return [e.setLabelStyle!('flag'),e.setLabelAngle!(270)];})).toEqual([null,null]);
   await page.evaluate(()=> (window as unknown as {CircuitJS1:CircuitJsApi}).CircuitJS1.ensureAnalyzed?.());

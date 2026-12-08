@@ -12,7 +12,7 @@ Presentation flags disable voltage colouring, current dots and power colouring o
 
 ## Native editing interactions
 
-The requested MOS equal-bar appearance is a disclosed presentation derivative: the shorter upstream gate bar extends to the existing longer bar's endpoints. Audited source definitions, pins, polarity arrows and other primitives remain unchanged. Op-amp selection marks only its three actual posts; its geometric midpoint no longer appears as a phantom terminal.
+The shorter MOS gate bar extends to the existing longer bar's endpoints. Op-amp and transistor selection marks follow their actual terminals. Three-terminal transistor starters use a compact base or gate span with a native wire to the original connection.
 
 The GPL patch makes W and the Wire tool enter native routed-wire placement immediately. A first click starts the wire and the second finishes it; press-and-drag is also supported. Either endpoint may be in empty space, at a terminal or inside an existing wire. CircuitJS's native splitter creates junctions and its router supplies orthogonal segments. Escape cancels the unfinished wire. A selected component's attached wires follow mouse or arrow-key movement; affected legacy straight wires become native routed wires and directly shared component posts retain a routed connection. Undo restores the native document.
 

@@ -40,10 +40,11 @@ connect to the exact original native posts; connectivity, editing, models,
 serialization, current directions and solving remain CircuitJS. Existing long
 component spans still include their electrically necessary leads. Bundled
 starters additionally call `compactComponentLeads()` immediately after native
-import: long R/C/L and two-terminal sources become 64-unit native components,
-with real upstream `WireElm` connections reaching their original terminal
-locations. The helper is synchronous and idempotent; it retains component
-objects, values, direction and ordering, then requests native analysis once.
+import. Long R/C/L components and two-terminal sources become 64-unit native
+components. Long orthogonal three-terminal transistors get a 32-unit
+base/gate-to-body span. Native wires connect the shortened leads to the
+original terminal locations. The helper retains component objects, values,
+direction and ordering, then requests native analysis once.
 Saved user documents and file imports retain their authored coordinates. Unsupported
 artwork retains the separately attributed KiCad or native CircuitJS rendering.
 
@@ -53,16 +54,14 @@ symbol-fit scale while normal viewport zoom scales everything together. BJT
 fitting uses the full available native pin pitch (without the previous extra
 30% reduction). Collector/emitter terminal leads retain their original north/south
 direction, including after rotation or reflection; the body is not shifted toward
-the base and no sideways terminal stubs are added. The original native posts remain
-fixed, with the catalog's own collector/emitter clearance intact.
-The wide op-amp keeps the catalog height fitted to the native input pitch and
-widens along the signal direction when space allows. The wider triangle shortens
-the visible leads, and both polarity marks sit farther inside the input edge.
-The adapter keeps the input and output leads straight through rotation and
-flipping, with the same stroke width as the connected wires. Compact spans
-fit the body between the posts, with native rendering as the fallback for
-extremely short spans. Ground always faces down the page and retains its
-connected post.
+the base and no sideways terminal stubs are added. The collector and emitter
+posts retain their authored positions and the catalog clearance.
+The op-amp triangle scales uniformly to the native input pitch. Straight leads
+take up extra span when the input and output posts are farther apart. Native
+drawing handles spans too short for that fit. Transistor selection highlights
+the device body and marks its electrical terminals. External base and gate
+extensions use wire ink, and nearby net labels remain readable on hover.
+Ground always faces down the page and retains its connected post.
 The renderer reads the latest editor theme after asynchronous assets finish
 loading, so dark paper cannot retain light-theme ink. Native vertical net-label
 tethers and text shift aside when their presentation would overlap a nearby
