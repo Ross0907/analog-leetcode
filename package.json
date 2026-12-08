@@ -28,7 +28,7 @@
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
     "@tisoap/react-flow-smart-edge": "5.0.1",
-    "@xyflow/react": "12.12.1",
+    "@xyflow/react": "13.0.3",
     "@yowasp/yosys": "0.71.1284",
     "drizzle-orm": "0.45.4",
     "eecircuit-engine": "file:vendor/eecircuit-engine",
