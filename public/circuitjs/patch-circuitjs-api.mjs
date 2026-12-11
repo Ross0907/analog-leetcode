@@ -1072,5 +1072,200 @@ replace('ImageExporter.java', '\t\t    ce.draw(g);', '\t\t    ce.anacodeValueBou
 replace('ImageExporter.java', '\t\t// restore everything', '        for(CircuitElm ce:sim.elmList)ce.anacodePaintAnnotation(g);\n\t\t// restore everything');
 replace('ImageExporter.java', 'CircuitElm.whiteColor = Color.white;\n\t            CircuitElm.lightGrayColor = Color.lightGray;\n\t            g.setColor(Color.black);', 'CircuitElm.whiteColor = new Color(sim.ui.anacodeLight ? "#252b32" : "#d2d8df");\n                CircuitElm.lightGrayColor = CircuitElm.whiteColor;\n                g.setColor(sim.ui.getBackgroundColor());');
 
+// Wire tidy-up after edits: overlapping same-net wires on one line merge into
+// one wire, and plain two-wire joints on a straight line disappear. Every
+// point where another element or a branch connects stays a wire end, so
+// connectivity is unchanged. Only plain single-bit, axis-aligned wires take part.
+replace('MouseManager.java', '    void selectArea(int x, int y, boolean add) {', `    boolean anacodeEdited;
+    static String anacodeKey(int x, int y) { return x + "," + y; }
+    static boolean anacodePlainWire(CircuitElm ce) {
+        return ce instanceof WireElm && ce.getPostCount() == 2 && (ce.getClass() == WireElm.class || ce.getClass() == RoutedWireElm.class);
+    }
+    static ArrayList<Point> anacodeWirePoints(WireElm wire) {
+        ArrayList<Point> points = new ArrayList<Point>();
+        if (wire instanceof RoutedWireElm && ((RoutedWireElm)wire).routePoints != null && ((RoutedWireElm)wire).routePoints.size() >= 2) {
+            for (Point p : ((RoutedWireElm)wire).routePoints) points.add(new Point(p.x, p.y));
+        } else {
+            points.add(new Point(wire.x, wire.y)); points.add(new Point(wire.x2, wire.y2));
+        }
+        return points;
+    }
+    static boolean anacodeSameRun(int[] l, int[] r) { return l[0] == r[0] && l[1] == r[1] && l[4] == r[4]; }
+    boolean anacodeNormalizeWires() {
+        java.util.HashMap<String,Integer> postCount = new java.util.HashMap<String,Integer>();
+        ArrayList<int[]> segs = new ArrayList<int[]>();
+        ArrayList<CircuitElm> owners = new ArrayList<CircuitElm>();
+        for (CircuitElm ce : ui.elmList) {
+            for (int n = 0; n < ce.getPostCount(); n++) {
+                Point p = ce.getPost(n); String k = anacodeKey(p.x, p.y);
+                Integer c = postCount.get(k); postCount.put(k, c == null ? 1 : c + 1);
+            }
+            if (!anacodePlainWire(ce)) continue;
+            ArrayList<Point> pts = anacodeWirePoints((WireElm)ce);
+            boolean axis = true;
+            for (int i = 1; i < pts.size(); i++) if (pts.get(i).x != pts.get(i-1).x && pts.get(i).y != pts.get(i-1).y) axis = false;
+            if (!axis) continue;
+            int owner = owners.size(); owners.add(ce);
+            for (int i = 1; i < pts.size(); i++) {
+                Point p = pts.get(i-1), q = pts.get(i);
+                if (p.x == q.x && p.y == q.y) continue;
+                boolean h = p.y == q.y;
+                segs.add(new int[] { h ? 1 : 0, h ? p.y : p.x, h ? Math.min(p.x, q.x) : Math.min(p.y, q.y), h ? Math.max(p.x, q.x) : Math.max(p.y, q.y), ce.flags, owner });
+            }
+        }
+        java.util.Collections.sort(segs, new java.util.Comparator<int[]>() {
+            public int compare(int[] l, int[] r) {
+                if (l[0] != r[0]) return l[0] - r[0];
+                if (l[1] != r[1]) return l[1] - r[1];
+                if (l[4] != r[4]) return l[4] - r[4];
+                return l[2] - r[2];
+            }
+        });
+        boolean[] involved = new boolean[owners.size()];
+        boolean any = false;
+        for (int i = 0; i < segs.size(); ) {
+            int[] first = segs.get(i);
+            int end = first[3], j = i + 1;
+            boolean merge = false;
+            while (j < segs.size()) {
+                int[] s = segs.get(j);
+                if (!anacodeSameRun(first, s)) break;
+                if (s[2] < end) merge = true;
+                else if (s[2] == end) {
+                    Integer c = postCount.get(first[0] == 1 ? anacodeKey(end, first[1]) : anacodeKey(first[1], end));
+                    if (c == null || c != 2 || s[5] == segs.get(j-1)[5]) break;
+                    merge = true;
+                } else break;
+                end = Math.max(end, s[3]); j++;
+            }
+            if (merge) { for (int k = i; k < j; k++) involved[segs.get(k)[5]] = true; any = true; }
+            i = j;
+        }
+        if (!any) return false;
+        ArrayList<Point> cuts = new ArrayList<Point>();
+        for (CircuitElm ce : ui.elmList) {
+            int index = owners.indexOf(ce);
+            if (index >= 0 && involved[index]) continue;
+            for (int n = 0; n < ce.getPostCount(); n++) cuts.add(ce.getPost(n));
+        }
+        ArrayList<int[]> mine = new ArrayList<int[]>();
+        for (int[] s : segs) if (involved[s[5]]) mine.add(s);
+        ArrayList<int[]> ends = new ArrayList<int[]>();
+        for (int[] s : mine) { ends.add(new int[] { s[0], s[1], s[2] }); ends.add(new int[] { s[0], s[1], s[3] }); }
+        for (int i = ui.elmList.size() - 1; i >= 0; i--) {
+            int index = owners.indexOf(ui.elmList.get(i));
+            if (index < 0 || !involved[index]) continue;
+            CircuitElm ce = ui.elmList.get(i);
+            ui.elmList.removeElementAt(i);
+            ce.delete();
+        }
+        for (int i = 0; i < mine.size(); ) {
+            int[] f = mine.get(i);
+            int a = f[2], b = f[3], j = i + 1;
+            while (j < mine.size() && anacodeSameRun(f, mine.get(j)) && mine.get(j)[2] <= b) { b = Math.max(b, mine.get(j)[3]); j++; }
+            java.util.TreeSet<Integer> stops = new java.util.TreeSet<Integer>();
+            stops.add(a); stops.add(b);
+            for (Point p : cuts) {
+                int along = f[0] == 1 ? p.x : p.y, across = f[0] == 1 ? p.y : p.x;
+                if (across == f[1] && along > a && along < b) stops.add(along);
+            }
+            // A perpendicular wire ending on this run is a branch: keep a joint there.
+            for (int[] e : ends) {
+                if (e[0] == f[0]) continue;
+                int along = e[1], across = e[2];
+                if (across == f[1] && along > a && along < b) stops.add(along);
+            }
+            Integer previous = null;
+            for (Integer stop : stops) {
+                if (previous != null) {
+                    WireElm w = f[0] == 1 ? new WireElm(previous, f[1]) : new WireElm(f[1], previous);
+                    if (f[0] == 1) { w.x2 = stop; w.y2 = f[1]; } else { w.x2 = f[1]; w.y2 = stop; }
+                    w.flags = f[4];
+                    w.setPoints();
+                    ui.elmList.addElement(w);
+                }
+                previous = stop;
+            }
+            i = j;
+        }
+        return true;
+    }
+
+    void selectArea(int x, int y, boolean add) {`);
+replace('MouseManager.java', '    \tif (circuitChanged) {\n    \t    sim.needAnalyze();\n    \t}', '    \t// Tidy wires only after an edit, never on a plain click.\n    \tif ((anacodeEdited || circuitChanged || draggingPost >= 0) && anacodeNormalizeWires()) circuitChanged = true;\n    \tanacodeEdited = false;\n    \tif (circuitChanged) {\n    \t    sim.needAnalyze();\n    \t}');
+replace('MouseManager.java', '        for (Point p : fixedPosts) {', '        anacodeEdited = true;\n        for (Point p : fixedPosts) {');
+replace('MouseManager.java', `        ui.elmList.addElement(dragElm);
+        dragElm.draggingDone();
+        dragElm = null;
+        anacodeWireActive = false;`, `        ui.elmList.addElement(dragElm);
+        dragElm.draggingDone();
+        dragElm = null;
+        anacodeNormalizeWires();
+        anacodeWireActive = false;`);
+
+// Moving a part across a straight wire attached to it carries the whole wire.
+// Its far end slides along the wire it was attached to, or a straight stub
+// keeps it connected. If sliding would reach another net, the existing
+// routed stretch is used instead, so a move never joins two nets.
+replace('MouseManager.java', `                if (!matches[0] && !matches[1]) continue;
+                WireElm wire = (WireElm)ce;`, `                if (!matches[0] && !matches[1]) continue;
+                WireElm wire = (WireElm)ce;
+                if (anacodeCarry(wire, matches, dx, dy, movedPosts)) { carried.add(wire); continue; }`);
+replace('MouseManager.java', `        ArrayList<WireElm> wires = new ArrayList<WireElm>();
+        ArrayList<boolean[]> ends = new ArrayList<boolean[]>();`, `        ArrayList<WireElm> wires = new ArrayList<WireElm>();
+        ArrayList<WireElm> carried = new ArrayList<WireElm>();
+        ArrayList<boolean[]> ends = new ArrayList<boolean[]>();`);
+replace('MouseManager.java', `        for (CircuitElm ce : ui.elmList) if (ce.isSelected()) ce.move(dx, dy);
+        for (int i = 0; i < wires.size(); i++) {`, `        ArrayList<Point> carriedFrom = new ArrayList<Point>();
+        for (WireElm wire : carried) {
+            boolean firstMoves = false;
+            for (Point p : movedPosts) if (p.x == wire.x && p.y == wire.y) firstMoves = true;
+            carriedFrom.add(firstMoves ? new Point(wire.x2, wire.y2) : new Point(wire.x, wire.y));
+        }
+        for (CircuitElm ce : ui.elmList) if (ce.isSelected()) ce.move(dx, dy);
+        for (int i = 0; i < carried.size(); i++) {
+            WireElm wire = carried.get(i); Point from = carriedFrom.get(i);
+            wire.move(dx, dy);
+            int tx = from.x + dx, ty = from.y + dy;
+            WireElm along = anacodeSlideWire(wire, from.x, from.y, tx, ty);
+            if (along != null) {
+                if (along.pointOnWireInterior(tx, ty)) { WireElm half = along.split(tx, ty); if (half != null) ui.elmList.addElement(half); }
+            } else {
+                WireElm stub = new WireElm(from.x, from.y);
+                stub.x2 = tx; stub.y2 = ty; stub.flags = wire.flags; stub.setPoints();
+                ui.elmList.addElement(stub);
+            }
+        }
+        for (int i = 0; i < wires.size(); i++) {`);
+replace('MouseManager.java', '    void anacodeMoveSelection(int dx, int dy) {', `    // A straight plain wire running along (fx,fy)-(tx,ty), other than the carried one.
+    WireElm anacodeSlideWire(WireElm carried, int fx, int fy, int tx, int ty) {
+        for (CircuitElm ce : ui.elmList) {
+            if (ce == carried || ce.isSelected() || !anacodePlainWire(ce)) continue;
+            ArrayList<Point> pts = anacodeWirePoints((WireElm)ce);
+            if (pts.size() != 2) continue;
+            int ax = pts.get(0).x, ay = pts.get(0).y, bx = pts.get(1).x, by = pts.get(1).y;
+            boolean onF = (ax == bx && fx == ax && fy >= Math.min(ay, by) && fy <= Math.max(ay, by)) || (ay == by && fy == ay && fx >= Math.min(ax, bx) && fx <= Math.max(ax, bx));
+            boolean onT = (ax == bx && tx == ax && ty >= Math.min(ay, by) && ty <= Math.max(ay, by)) || (ay == by && ty == ay && tx >= Math.min(ax, bx) && tx <= Math.max(ax, bx));
+            if (onF && onT) return (WireElm)ce;
+        }
+        return null;
+    }
+    boolean anacodeCarry(WireElm wire, boolean[] matches, int dx, int dy, ArrayList<Point> movedPosts) {
+        if (matches[0] == matches[1] || !anacodePlainWire(wire) || anacodeWirePoints(wire).size() != 2) return false;
+        boolean horizontal = wire.y == wire.y2 && wire.x != wire.x2, vertical = wire.x == wire.x2 && wire.y != wire.y2;
+        if (!((horizontal && dx == 0 && dy != 0) || (vertical && dy == 0 && dx != 0))) return false;
+        int fx = matches[0] ? wire.x2 : wire.x, fy = matches[0] ? wire.y2 : wire.y, tx = fx + dx, ty = fy + dy;
+        if (anacodeSlideWire(wire, fx, fy, tx, ty) != null) return true;
+        // Without a wire to slide along, the new far end must be empty space.
+        for (CircuitElm ce : ui.elmList) {
+            if (ce == wire) continue;
+            for (int n = 0; n < ce.getPostCount(); n++) { Point p = ce.getPost(n); if (p.x == tx && p.y == ty) return false; }
+            if (ce instanceof WireElm && ((WireElm)ce).pointOnWireInterior(tx, ty)) return false;
+        }
+        return true;
+    }
+
+    void anacodeMoveSelection(int dx, int dy) {`);
+
 patchCircuitJsStimulus(client);
 console.log('Applied CircuitJS native editing, bounded solver acquisition and attributed symbol presentation.');

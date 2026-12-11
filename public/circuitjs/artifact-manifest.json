@@ -96,14 +96,14 @@
       "sha256": "37b6403fdc1cf6bdb84af3dc62e0f64e818586659d1e6dddca9143f0b46a475f"
     },
     {
-      "path": "circuitjs1/08612546C19E7A9990E658F25E902637.cache.js",
-      "bytes": 1023517,
-      "sha256": "79be3f13cb18d10624bde55057ab01f43c1c607227b15b0afa432cb1db488515"
+      "path": "circuitjs1/21455852D7E03B7A9F4E64AFB14D1B2B.cache.js",
+      "bytes": 1035242,
+      "sha256": "7930842acde1a382f3114b6a1e04e4c2acc063e3fab6b69a10044c97148575ee"
     },
     {
-      "path": "circuitjs1/5085DFC95B2ABA92FB1FD6049669D377.cache.js",
-      "bytes": 1023182,
-      "sha256": "b9e92d747210fc802f39d3bbd1422a6abf571304f47751d55d1f7e29d3a48b41"
+      "path": "circuitjs1/752C26E9E5BE15D4F304D1706C888819.cache.js",
+      "bytes": 1034916,
+      "sha256": "bcdc78e37ddfe53965f9575ef6039be6ace36483fb0af2d856d6f0b040fab290"
     },
     {
       "path": "circuitjs1/circuitjs1.devmode.js",
@@ -113,7 +113,7 @@
     {
       "path": "circuitjs1/circuitjs1.nocache.js",
       "bytes": 7116,
-      "sha256": "3b336084591196e3c8382d1f3c72e44193c1036209053c911779500163602510"
+      "sha256": "850d6f91ec971140797360c8e24be9f20a0bc32d73d5b41749607d352d3884d8"
     },
     {
       "path": "circuitjs1/circuits/3-cgand.txt",
@@ -1988,7 +1988,7 @@
     {
       "path": "circuitjs1/compilation-mappings.txt",
       "bytes": 142,
-      "sha256": "8d0b3af38e49191801750409f8f17ab42179b0e0430c0f5e82d5f68ab4d8392f"
+      "sha256": "602c835e87b04174367e98f2d12c1dbf965c7ba3c37fe5dd37ce0b4537044746"
     },
     {
       "path": "circuitjs1/gwt/clean/clean.css",
@@ -2317,8 +2317,8 @@
     },
     {
       "path": "patch-circuitjs-api.mjs",
-      "bytes": 76488,
-      "sha256": "b873386566cf888938a9d557b606e405ccfc0be4d697cea8f035d814b9950807"
+      "bytes": 89362,
+      "sha256": "b96ff038024b849ac7af0479c8757a6636067d8fa39d1d6eb32ccefb4ef73ede"
     },
     {
       "path": "patch-circuitjs-stimulus.mjs",
