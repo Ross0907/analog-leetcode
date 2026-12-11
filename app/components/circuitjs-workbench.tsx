@@ -816,13 +816,13 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         <select className={styles.layoutControl} aria-label="Workspace layout" title="Workspace layout" value={layout} onChange={(event) => setLayout(event.target.value as typeof layout)}><option value="tabs">Tabs</option><option value="stacked">Stacked</option><option value="split">Side by side</option></select>
       </div>
       <div className={`${styles.toolbarGroup} ${styles.toolbarFiles}`} role="group" aria-label="Circuit files">
-        <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(false)}><Save size={15}/> Save</button>
-        <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(true)}><Download size={15}/> Export</button>
-        {(analysis?.challengeSlug || fillWindow) && <button type="button" disabled={!ready || capturing} onClick={openCircuitContribution}>
-          <Share2 size={15} aria-hidden="true" /> {analysis?.challengeSlug ? 'Share circuit' : 'Propose a question with this circuit'}
+        <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(false)} aria-label="Save" title="Save in this browser"><Save size={15} aria-hidden="true"/><span className={styles.fileLabel}>Save</span></button>
+        <button type="button" disabled={!ready || capturing} onClick={() => saveCircuit(true)} aria-label="Export" title="Export circuit file"><Download size={15} aria-hidden="true"/><span className={styles.fileLabel}>Export</span></button>
+        {(analysis?.challengeSlug || fillWindow) && <button type="button" disabled={!ready || capturing} onClick={openCircuitContribution} aria-label={analysis?.challengeSlug ? 'Share circuit' : 'Propose a question with this circuit'} title={analysis?.challengeSlug ? 'Share circuit' : 'Propose a question with this circuit'}>
+          <Share2 size={15} aria-hidden="true" /><span className={styles.fileLabel}>{analysis?.challengeSlug ? 'Share circuit' : 'Propose a question with this circuit'}</span>
         </button>}
-        <button type="button" disabled={!ready || capturing} onClick={() => inputRef.current?.click()}><FolderOpen size={15}/> Open</button>
-        <button type="button" disabled={!ready || capturing} onClick={restoreStarter}><RotateCcw size={15}/> Restore starter</button>
+        <button type="button" disabled={!ready || capturing} onClick={() => inputRef.current?.click()} aria-label="Open" title="Open circuit file"><FolderOpen size={15} aria-hidden="true"/><span className={styles.fileLabel}>Open</span></button>
+        <button type="button" disabled={!ready || capturing} onClick={restoreStarter} aria-label="Restore starter" title="Restore starter circuit"><RotateCcw size={15} aria-hidden="true"/><span className={styles.fileLabel}>Restore starter</span></button>
       </div>
       <input ref={inputRef} type="file" accept=".txt,.circuitjs,.xml" hidden onChange={async (event) => {
         const file = event.target.files?.[0]; if (!file) return;
@@ -855,13 +855,13 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         <button type="button" disabled={!ready || capturing} aria-pressed={mode === 'current'} onClick={() => changeMode('current')}><Radio size={15}/> Current probe</button>
         <button type="button" aria-expanded={labelEditor} disabled={!ready || capturing} onClick={() => setLabelEditor(value => !value)}>Net label</button>
         <label className={styles.schematicTheme}>Paper<select aria-label="Schematic theme" value={schematicTheme} onChange={event => { const next = event.target.value as typeof schematicTheme; setSchematicTheme(next); try { localStorage.setItem('anacode:workbench-layout', JSON.stringify({ editorPercent, editorHeight, probeHeight, schematicTheme: next })); } catch { /* Optional preference. */ } }}><option value="follow">Follow site</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-        <span className={styles.toolHint}>{mode === 'edit' ? 'W: wire · drag text: move · double-click: edit · R over label: rotate · Ctrl/⌘ + scroll: zoom' : 'Place the probe tip on a wire or terminal · repeat for more channels · Esc: finish'}</span>
       </div>
       {labelEditor && <form className={styles.netLabelEditor} onSubmit={event => { event.preventDefault(); const name = netName.trim(); if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(name)) { setError('Use a net name starting with a letter, up to 32 letters, digits or underscores.'); return; } changeMode('edit'); const issue = apiRef.current?.addNetLabel?.(name, netStyle); if (issue) { setError(issue); return; } iframeRef.current?.contentWindow?.focus(); setLabelEditor(false); setError(null); setStatus('Place the label on a wire endpoint or terminal. Equal names connect electrically throughout this circuit.'); }}><label>Net name<input aria-label="Global net name" value={netName} onChange={event => setNetName(event.target.value)} maxLength={32} placeholder="VREF" required/></label><label>Style<select aria-label="Net label style" value={netStyle} onChange={event => setNetStyle(event.target.value as typeof netStyle)}><option value="plain">Tag</option><option value="flag">Flag</option></select></label><button type="submit">Place label</button><button type="button" onClick={() => setLabelEditor(false)}>Cancel</button></form>}
       <div className={styles.frameWrap} data-schematic-theme={schematicTheme} data-editor-ready={ready} style={{ height: editorHeight }}>
         <iframe ref={iframeRef} className={styles.frame} title="CircuitJS schematic editor" src="/embedded/circuitjs/circuitjs.html?running=false&hideSidebar=true&hideInfoBox=true&usResistors=true&cct=%24%204%200.000001%2010%2050%205%2050%205e-11" allow="clipboard-read; clipboard-write"/>
         {nativeApi && <SchematicProbeOverlay api={apiRef} frame={iframeRef} probes={probes} disabled={capturing} onChange={updateProbes} onMessage={setStatus} selectedProbeIds={selectedProbeIds} onSelectProbe={selectProbe}/>}
       </div>
+      <div className={styles.editorFooter}><span className={styles.toolHint}>{mode === 'edit' ? 'W: wire · drag text: move · double-click: edit · R over label: rotate · Ctrl/⌘ + scroll: zoom' : 'Place the probe tip on a wire or terminal · repeat for more channels · Esc: finish'}</span></div>
       <WorkspaceDivider label="Resize schematic height" orientation="horizontal" value={editorHeight} minimum={300} maximum={1200} defaultValue={640} step={30} onChange={value => { setEditorHeight(value); persistLayout({ editorHeight: value }); }} onActive={setResizing} className={styles.horizontalDivider}/>
       <ReusableBlockLibrary api={nativeApi} challengeSlug={analysis?.challengeSlug} onCircuitChange={() => { setPayload(null); setSpicePayload(null); setStatus('Block selected. Place it in the schematic and connect its terminals.'); }}/>
     </div>
