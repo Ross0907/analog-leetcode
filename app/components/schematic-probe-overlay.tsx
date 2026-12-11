@@ -113,9 +113,14 @@ export function SchematicProbeOverlay({ api, frame, probes, disabled, onChange, 
     };
     // Upstream calls onupdate at the end of its canvas draw, including while paused.
     const unobserve = observeCircuitJsPaint(native, position);
+    // A paused circuit does not repaint when a native dialog closes, so also
+    // re-check when dialogs are added or removed.
+    const dialogs = new MutationObserver(() => { if (obscured !== Boolean(nativeDocument.querySelector('.gwt-DialogBox')?.getClientRects().length)) position(); });
+    if (nativeDocument.body) dialogs.observe(nativeDocument.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
     position();
     return () => {
       unobserve();
+      dialogs.disconnect();
       updateDragRef.current = () => {};
       overlay.style.visibility = '';
     };

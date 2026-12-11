@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { BookOpen, CheckCircle2, Eye, FileQuestion, Paperclip, Send, Wrench } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { clearStagedAnalogContributionCircuit, readStagedAnalogContributionCircuit } from '../../lib/analog-contribution-draft';
 import { CONTRIBUTION_LIMITS, type ContributionKind, type ContributionTrack } from '../../lib/contributions';
 import { formatQuestionBody, readQuestionDraft, type QuestionDraft } from './question-draft';
@@ -30,9 +30,12 @@ function validatedQuestion(form: HTMLFormElement) {
   return form.reportValidity() ? readQuestionDraft(new FormData(form)) : null;
 }
 
+const subscribeHydration = () => () => {};
+
 export function ContributionForm({ problems, initialKind, initialTrack, initialProblem, useCircuitDraft }: FormProps) {
   const [kind, setKind] = useState(initialKind);
   const [track, setTrack] = useState(initialTrack);
+  const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
   const [problemSlug, setProblemSlug] = useState(initialProblem);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -196,7 +199,7 @@ export function ContributionForm({ problems, initialKind, initialTrack, initialP
 
         <div className={styles.row}>
           <label className={styles.field}>Track
-            <select value={track} onChange={event => { setTrack(event.target.value === 'hdl' ? 'hdl' : 'analog'); setProblemSlug(''); setPreview(null); setError(''); setFileError(''); }}>
+            <select value={track} disabled={!hydrated} onChange={event => { setTrack(event.target.value === 'hdl' ? 'hdl' : 'analog'); setProblemSlug(''); setPreview(null); setError(''); setFileError(''); }}>
               <option value="analog">Analog circuits</option>
               <option value="hdl">HDL</option>
             </select>
