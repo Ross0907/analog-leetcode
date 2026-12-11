@@ -141,7 +141,9 @@ test('probe size and lead length track the native zoom while capture stays besid
   expect(waveBounds.x).toBeGreaterThan(drawingBounds.x + drawingBounds.width);
   // Analysis and acquisition controls share this pane. Keep the complete plot
   // visible beside the drawing rather than assuming an older toolbar height.
-  expect(waveBounds.y).toBeLessThan(drawingBounds.y + 250);
+  // The schematic toolbar is a single compact row, so the drawing starts higher
+  // than the instrument controls; the viewport check below guards visibility.
+  expect(waveBounds.y).toBeLessThan(drawingBounds.y + 300);
   const plotBounds = (await waveform.locator('canvas').boundingBox())!;
   expect(plotBounds.y + plotBounds.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   await expect(editor.locator('canvas').first()).toBeVisible();

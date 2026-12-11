@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { FileText, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { FileText, FlaskConical, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { WorkspaceDivider } from "./workspace-divider";
 
 const STORAGE_KEY = "anacode-challenge-split";
@@ -9,6 +9,7 @@ const MIN_PERCENT = 16;
 const MAX_PERCENT = 58;
 const DEFAULT_PERCENT = 25;
 type ProblemMode = "expanded" | "compact" | "collapsed";
+type ProblemTab = "description" | "solutions";
 const subscribeHydration = () => () => {};
 const ChallengeActionsContext = createContext<HTMLDivElement | null | undefined>(undefined);
 
@@ -16,10 +17,11 @@ export function useChallengeActionsTarget() {
   return use(ChallengeActionsContext);
 }
 
-export function ChallengeSplitWorkspace({ navigation, utilities, description, workbench }: {
+export function ChallengeSplitWorkspace({ navigation, utilities, description, solutions, workbench }: {
   navigation: ReactNode;
   utilities: ReactNode;
   description: ReactNode;
+  solutions?: ReactNode;
   workbench: ReactNode;
 }) {
   const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
@@ -27,6 +29,7 @@ export function ChallengeSplitWorkspace({ navigation, utilities, description, wo
   const [problemPercent, setProblemPercent] = useState(DEFAULT_PERCENT);
   const [problemMode, setProblemMode] = useState<ProblemMode>("expanded");
   const [resizing, setResizing] = useState(false);
+  const [problemTab, setProblemTab] = useState<ProblemTab>("description");
   const containerRef = useRef<HTMLDivElement>(null);
   const hideRef = useRef<HTMLButtonElement>(null);
   const showRef = useRef<HTMLButtonElement>(null);
@@ -92,7 +95,12 @@ export function ChallengeSplitWorkspace({ navigation, utilities, description, wo
     >
       <section id="problem-description-pane" className="brief-pane" aria-labelledby="problem-description-title" hidden={descriptionHidden}>
         <div className="problem-pane-header">
-          <span id="problem-description-title"><FileText size={15} aria-hidden="true" /> Description</span>
+          <div className="problem-pane-tabs" role="tablist" aria-label="Problem panels">
+            <button id="problem-description-title" type="button" role="tab" aria-selected={problemTab === "description"} aria-controls="problem-tab-description"
+              onClick={() => setProblemTab("description")}><FileText size={15} aria-hidden="true" /> Description</button>
+            {solutions && <button id="problem-solutions-tab" type="button" role="tab" aria-selected={problemTab === "solutions"} aria-controls="problem-tab-solutions"
+              onClick={() => setProblemTab("solutions")}><FlaskConical size={15} aria-hidden="true" /> Solutions</button>}
+          </div>
           <div className="problem-pane-controls" role="group" aria-label="Description controls">
             <button className="challenge-icon-button" type="button" disabled={!hydrated} aria-label={resizeLabel} title={resizeLabel}
               aria-controls="problem-description-pane" onClick={() => changeDescription(compact ? "expanded" : "compact")}>
@@ -104,7 +112,14 @@ export function ChallengeSplitWorkspace({ navigation, utilities, description, wo
             </button>
           </div>
         </div>
-        {description}
+        <div id="problem-tab-description" className="problem-tab-panel" role="tabpanel" aria-labelledby="problem-description-title" hidden={problemTab !== "description"}
+          onClickCapture={(event) => {
+            const link = (event.target as HTMLElement).closest('a[href="#solution-rankings"]');
+            if (!link || !solutions) return;
+            event.preventDefault();
+            setProblemTab("solutions");
+          }}>{description}</div>
+        {solutions && <div id="problem-tab-solutions" className="problem-tab-panel" role="tabpanel" aria-labelledby="problem-solutions-tab" hidden={problemTab !== "solutions"}>{solutions}</div>}
       </section>
       <WorkspaceDivider
         className="challenge-splitter"

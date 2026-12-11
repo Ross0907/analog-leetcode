@@ -16,11 +16,10 @@ export default function ProblemsPage() {
       <SiteHeader active="problems" wide />
       <main className="page-main">
         <div className="catalog-shell catalog-tracks"><PracticeTrackNav active="analog"/></div>
-        <section className="catalog-shell catalog-hero">
+        <section className="catalog-shell catalog-hero catalog-hero-compact">
           <div>
-            <div className="eyebrow"><CircuitBoard size={15} /> Challenge library</div>
-            <h1>Analog circuit problems</h1>
-            <p>Open a problem to submit a circuit, check a calculated answer, or explore its measurements. The problem label tells you which checks are available.</p>
+            <h1><CircuitBoard size={22} aria-hidden="true" /> Analog circuit problems</h1>
+            <p>Build the circuit, probe it, then submit. Each problem’s label tells you which checks it runs.</p>
           </div>
           <div className="catalog-legend">
             <Link className="button button-small button-quiet" href="/leaderboard"><Trophy size={15} aria-hidden="true" /> Solution rankings</Link>

@@ -140,7 +140,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .shell { width: min(1180px, calc(100% - 40px)); margin-inline: auto; }
 .shell-wide { width: min(1480px, calc(100% - 32px)); margin-inline: auto; }
 .catalog-shell, .header-inner.catalog-shell { width: min(1920px, calc(100% - clamp(28px, 4vw, 96px))); margin-inline: auto; }
-.page-main { min-height: calc(100vh - 72px); }
+.page-main { min-height: calc(100vh - 52px); }
 
 /* Header and shared controls */
 .site-header { position: sticky; z-index: 50; top: 0; height: 72px; border-bottom: 1px solid rgba(216, 222, 231, .88); background: rgba(255, 255, 255, .92); backdrop-filter: blur(16px); }
@@ -997,3 +997,161 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .lab-studio>.visual-lab{margin:0;padding:0;border:0;border-radius:0;min-height:0;flex:1;display:flex;flex-direction:column}
 @media(min-width:721px){html:has(.lab-studio),body:has(.lab-studio){overflow:hidden;overscroll-behavior:none}}
 @media(max-width:720px){.site-header-compact .header-inner{padding:0 8px;gap:12px}.lab-studio{height:auto;min-height:calc(100dvh - 44px);overflow:visible}.lab-studio-title span{font-size:10px}}
+
+/* ── LeetCode-style challenge workspace: floating panel cards on a quiet canvas ── */
+.challenge-page { --lc-canvas: #f0f0f0; --lc-panel: #ffffff; --lc-tabbar: #fafafa; --lc-border: #e5e5e5; --lc-tab-ink: #262626; --lc-tab-muted: #8c8c8c; --lc-text: #262626; --lc-text-soft: #595959; --lc-code: #f2f3f4; --lc-code-ink: #262626; --lc-chip: #f2f3f4; }
+:root[data-theme="dark"] .challenge-page { --lc-canvas: #0f0f0f; --lc-panel: #262626; --lc-tabbar: #333333; --lc-border: #333333; --lc-tab-ink: #f5f5f5; --lc-tab-muted: #a3a3a3; --lc-text: #eff1f6bf; --lc-text-soft: #eff1f6bf; --lc-code: #ffffff12; --lc-code-ink: #eff1f6; --lc-chip: #ffffff1a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .challenge-page { --lc-canvas: #0f0f0f; --lc-panel: #262626; --lc-tabbar: #333333; --lc-border: #333333; --lc-tab-ink: #f5f5f5; --lc-tab-muted: #a3a3a3; --lc-text: #eff1f6bf; --lc-text-soft: #eff1f6bf; --lc-code: #ffffff12; --lc-code-ink: #eff1f6; --lc-chip: #ffffff1a; } }
+.challenge-page, :root[data-theme="dark"] .challenge-page { background: var(--lc-canvas); }
+.challenge-appbar, :root[data-theme="dark"] .challenge-appbar { height: 48px; flex-basis: 48px; border-bottom: 0; background: var(--lc-canvas); }
+.challenge-context a { color: var(--lc-tab-ink); font-size: 14px; font-weight: 600; padding: 4px 6px; border-radius: 6px; }
+:root[data-theme="dark"] .challenge-context a { color: var(--lc-tab-ink); }
+.challenge-context a:hover { background: var(--lc-chip); }
+.challenge-nav-buttons a, .challenge-icon-button { color: var(--lc-tab-muted); }
+.challenge-nav-buttons a:hover, .challenge-icon-button:hover { color: var(--lc-tab-ink); border-color: transparent; background: var(--lc-chip); }
+
+.challenge-workspace, :root[data-theme="dark"] .challenge-workspace { padding: 0 8px 8px; grid-template-columns: minmax(210px, var(--problem-pane-percent)) 8px minmax(0, 1fr); background: var(--lc-canvas); }
+.challenge-workspace[data-problem-mode="compact"] { grid-template-columns: minmax(190px, var(--problem-pane-percent)) 8px minmax(0, 1fr); }
+.challenge-workspace[data-problem-mode="collapsed"] { grid-template-columns: minmax(0, 1fr); }
+.brief-pane, .simulator-pane { border: 1px solid var(--lc-border); border-radius: 8px; background: var(--lc-panel); }
+:root[data-theme="dark"] .brief-pane, :root[data-theme="dark"] .simulator-pane { background: var(--lc-panel); }
+.challenge-splitter, :root[data-theme="dark"] .challenge-splitter { width: 8px; min-width: 8px; border: 0; background: transparent; }
+.challenge-splitter span, :root[data-theme="dark"] .challenge-splitter span { width: 2px; height: 22px; background: var(--lc-tab-muted); opacity: .45; }
+.challenge-splitter:hover, .challenge-splitter:focus-visible, :root[data-theme="dark"] .challenge-splitter:hover { background: transparent; }
+.challenge-splitter:hover span, .challenge-splitter:focus-visible span { height: 100%; opacity: 1; background: var(--amber); }
+
+/* Tab strip, like LeetCode's Description | Editorial | Solutions header. */
+.problem-pane-header { min-height: 36px; padding: 0 6px 0 4px; border-bottom: 1px solid var(--lc-border); background: var(--lc-tabbar); }
+:root[data-theme="dark"] .problem-pane-header { border-color: var(--lc-border); background: var(--lc-tabbar); }
+.problem-pane-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.problem-pane-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 5px; color: var(--lc-tab-muted); background: transparent; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.problem-pane-tabs button:hover { color: var(--lc-tab-ink); background: var(--lc-chip); }
+.problem-pane-tabs button[aria-selected="true"] { color: var(--lc-tab-ink); font-weight: 600; }
+.problem-pane-tabs button[aria-selected="true"] svg { color: var(--amber-dark); }
+.problem-pane-tabs button + button { position: relative; margin-left: 9px; }
+.problem-pane-tabs button + button::before { content: ""; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 1px; background: var(--lc-border); }
+:root[data-theme="dark"] .problem-pane-tabs button + button::before { background: #4a4a4a; }
+.problem-tab-panel { min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.problem-tab-panel[hidden] { display: none; }
+
+/* Description body, LeetCode typography. */
+.brief-scroll { padding: 16px 20px 40px; color: var(--lc-text); }
+.brief-scroll h1, :root[data-theme="dark"] .brief-scroll h1 { margin: 0 0 12px; color: var(--lc-tab-ink); font-size: 24px; font-weight: 600; line-height: 1.3; letter-spacing: -.3px; }
+.problem-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
+.problem-chips .difficulty { padding: 3px 10px; border-radius: 21px; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.problem-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 21px; color: var(--lc-tab-ink); background: var(--lc-chip); font-size: 12px; line-height: 18px; text-decoration: none; }
+a.problem-chip:hover { filter: brightness(1.15); }
+.problem-chip-judge svg { color: var(--amber-dark); }
+.problem-body p, .problem-summary, :root[data-theme="dark"] .problem-summary { margin: 0 0 14px; color: var(--lc-text); font-size: 14px; line-height: 1.6; }
+.problem-example { margin: 22px 0 6px; }
+.problem-example > strong { display: block; margin-bottom: 10px; color: var(--lc-tab-ink); font-size: 14px; }
+.problem-example pre { margin: 0; padding: 4px 0 4px 14px; border-left: 2px solid var(--lc-border); color: var(--lc-text); background: transparent; font: 13px/1.75 var(--font-geist-mono), ui-monospace, monospace; white-space: pre-wrap; }
+:root[data-theme="dark"] .problem-example pre { border-color: #ffffff24; }
+.problem-example pre b { color: var(--lc-tab-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 600; }
+.brief-section { margin-top: 26px; }
+.brief-section h2, :root[data-theme="dark"] .brief-section h2 { margin: 0 0 12px; color: var(--lc-tab-ink); font-size: 14px; font-weight: 600; }
+.constraint-list { padding-left: 20px; gap: 9px; list-style: disc; }
+.constraint-list li { display: list-item; color: var(--lc-text); font-size: 14px; }
+.constraint-list li::marker { color: var(--lc-tab-muted); }
+.constraint-list code { padding: 2px 5px; border: 1px solid #0000000d; border-radius: 5px; color: var(--lc-code-ink); background: var(--lc-code); font: 12.5px/1.7 var(--font-geist-mono), ui-monospace, monospace; white-space: pre-wrap; }
+:root[data-theme="dark"] .constraint-list code { border-color: #f7faff1f; }
+.brief-scroll .judge-note { margin-top: 28px; }
+.problem-accordion { margin-top: 28px; border-top: 1px solid var(--lc-border); }
+.problem-accordion > summary { display: flex; align-items: center; gap: 7px; padding: 12px 0; color: var(--lc-tab-ink); font-size: 14px; font-weight: 500; cursor: pointer; list-style: none; }
+.problem-accordion > summary::-webkit-details-marker { display: none; }
+.problem-accordion > summary::after { content: "›"; margin-left: auto; color: var(--lc-tab-muted); font-size: 18px; transform: rotate(90deg); transition: transform .15s; }
+.problem-accordion:not([open]) > summary::after { transform: none; }
+.problem-accordion .topic-row { padding-bottom: 8px; }
+.solutions-empty { color: var(--lc-text); font-size: 14px; line-height: 1.6; }
+.challenge-workspace[data-problem-mode="compact"] .problem-example, .challenge-workspace[data-problem-mode="compact"] .problem-chip:not(.problem-chip-judge) { display: none; }
+
+/* Difficulty colours: LeetCode's teal / yellow / red, plus purple for Expert. */
+.difficulty-foundation { color: #00af9b; background: #00af9b1a; }
+.difficulty-intermediate { color: #c78500; background: #ffb8001a; }
+.difficulty-advanced { color: #e5484d; background: #ff2d551a; }
+.difficulty-expert { color: #8e6bdc; background: #8e6bdc1f; }
+:root[data-theme="dark"] .difficulty-foundation { color: #1cbaba; background: #1cbaba26; }
+:root[data-theme="dark"] .difficulty-intermediate { color: #ffb700; background: #ffb70026; }
+:root[data-theme="dark"] .difficulty-advanced { color: #f63737; background: #f6373726; }
+:root[data-theme="dark"] .difficulty-expert { color: #b597ff; background: #b597ff26; }
+
+@media (max-width: 840px) {
+  .challenge-workspace, :root[data-theme="dark"] .challenge-workspace { gap: 8px; padding: 0 6px 6px; grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .challenge-workspace { margin: 0; }
+}
+
+/* ── LeetCode-style problem list ── */
+.catalog-hero-compact { padding: 22px 0 16px; align-items: center; }
+.catalog-hero-compact h1 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 24px; font-weight: 650; letter-spacing: -.4px; line-height: 1.25; }
+.catalog-hero-compact h1 svg { color: var(--amber-dark); }
+.catalog-hero-compact p { font-size: 14px; }
+.catalog-hero-compact .catalog-legend { padding: 0; gap: 8px; }
+.catalog-layout { grid-template: "topics topics" auto "filters search" auto "filters results" 1fr / 200px minmax(0, 1fr); gap: 12px 24px; }
+.catalog-layout > .catalog-topics { grid-area: topics; }
+.catalog-topics { display: flex; align-items: flex-start; gap: 10px; }
+.catalog-topic-list { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; max-height: 26px; overflow: hidden; }
+.catalog-topics[data-expanded] .catalog-topic-list { max-height: none; }
+.catalog-topic-list button { height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; color: var(--ink); background: none; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.catalog-topic-list button span { min-width: 22px; padding: 1px 6px; border-radius: 10px; color: var(--muted); background: var(--surface-soft); font-size: 11px; text-align: center; }
+.catalog-topic-list button:hover { color: var(--amber-dark); }
+.catalog-topic-list button[aria-pressed="true"] { color: var(--amber-dark); font-weight: 600; }
+.catalog-topic-list button[aria-pressed="true"] span { color: #17100a; background: var(--amber); }
+.catalog-topic-toggle { flex: none; height: 26px; display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; border: 0; color: var(--muted); background: none; font-size: 13px; cursor: pointer; }
+.catalog-topic-toggle:hover { color: var(--ink); }
+.catalog-toolbar { height: 36px; gap: 10px; }
+.catalog-toolbar .search-box { height: 34px; max-width: 360px; border-radius: 8px; }
+.catalog-toolbar .result-count { margin-left: auto; }
+.solved-count { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.solved-ring { width: 14px; height: 14px; border: 2px solid var(--line-strong); border-radius: 50%; }
+.catalog-random { white-space: nowrap; }
+
+.catalog-table, :root[data-theme="dark"] .catalog-table { border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
+.catalog-header, .catalog-row { grid-template-columns: 34px minmax(240px, 1fr) 110px 110px 90px 0; gap: 12px; }
+.catalog-header, :root[data-theme="dark"] .catalog-header { min-height: 34px; padding: 0 14px; border-bottom: 1px solid var(--line); color: var(--muted); background: transparent; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.catalog-row, :root[data-theme="dark"] .catalog-row { min-height: 44px; padding: 6px 14px; border: 0; border-radius: 8px; background: transparent; transition: background .12s; }
+.catalog-row:nth-child(even), :root[data-theme="dark"] .catalog-row:nth-child(even) { background: var(--surface-soft); }
+:root[data-theme="dark"] .catalog-row:nth-child(even) { background: #ffffff0d; }
+.catalog-row:hover, :root[data-theme="dark"] .catalog-row:hover { background: #f1aa321a; box-shadow: none; }
+.catalog-problem { grid-auto-flow: column; justify-content: start; align-items: center; gap: 10px; }
+.catalog-problem > strong { font-size: 14px; font-weight: 500; }
+.catalog-problem .topic-row { flex-wrap: nowrap; }
+.catalog-problem .topic-row em { padding: 1px 7px; font-size: 10px; }
+.catalog-row .difficulty { padding: 0; border-radius: 0; background: none !important; font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.catalog-row .domain-cell { color: var(--muted); font-size: 13px; }
+.catalog-row .acceptance-cell b { font-weight: 400; font-size: 13px; color: var(--ink); }
+.catalog-row .acceptance-cell small { font-size: 13px; color: var(--muted); }
+.catalog-status { display: flex; align-items: center; }
+.catalog-status svg { color: var(--green); }
+
+@media (max-width: 1100px) {
+  .catalog-header, .catalog-row { grid-template-columns: 30px minmax(220px, 1fr) 100px 90px 0; }
+}
+@media (max-width: 900px) {
+  .catalog-layout { grid-template: "topics" auto "search" auto "filters" auto "results" auto / minmax(0, 1fr); }
+  .catalog-header, .catalog-row { grid-template-columns: 28px minmax(200px, 1fr) 96px 0; }
+}
+@media (max-width: 720px) {
+  .catalog-toolbar { height: auto; }
+  .catalog-toolbar .search-box { max-width: none; }
+  .catalog-toolbar .result-count { margin-left: 0; }
+  .solved-count { display: none; }
+  .catalog-row, :root[data-theme="dark"] .catalog-row { min-height: 52px; grid-template-columns: 24px minmax(0, 1fr) 0; padding: 8px 10px; }
+  .catalog-problem { grid-auto-flow: row; gap: 4px; }
+  .catalog-topic-list button { font-size: 13px; }
+}
+
+/* Slimmer site header (LeetCode uses ~50px). */
+.site-header:not(.site-header-compact) { height: 52px; }
+.site-header:not(.site-header-compact) .brand-word { font-size: 17px; }
+.site-header:not(.site-header-compact) .brand-mark { transform: scale(.86); }
+.site-header:not(.site-header-compact) .desktop-nav { gap: 24px; }
+.site-header:not(.site-header-compact) .header-actions .button { min-height: 32px; padding-block: 6px; }
+@media (max-width: 900px) { .site-header:not(.site-header-compact) { height: 52px; } }
+.catalog-status .ranked-dot { visibility: hidden; }
+@media (max-width: 560px) {
+  .challenge-random { display: none !important; }
+  .challenge-context a { padding: 0; font-size: 12px; }
+}
+.solutions-scroll { min-height: 0; flex: 1; padding: 16px 20px 40px; overflow: auto; overscroll-behavior: contain; color: var(--lc-text); }

@@ -134,3 +134,35 @@
   .designCheckCard li { grid-template-columns: minmax(70px, auto) minmax(0, 1fr); }
   .designCheckCard small { grid-column: 2; }
 }
+
+/* LeetCode-style pane chrome: one tab bar, one tool row, one palette row, a slim status footer. */
+.workbench{--lc-tabbar:#fafafa;--lc-chip:#0000000a}
+:global([data-theme=dark]) .workbench{--work-bg:#262626;--work-soft:#2c2c2c;--work-field:#1f1f1f;--work-line:#3a3a3a;--work-ink:#eff1f6;--work-muted:#a3a3a3;--lc-tabbar:#333333;--lc-chip:#ffffff14}
+.workbench>.toolbar{flex-wrap:nowrap;min-height:36px;padding:0 6px 0 4px;gap:8px;background:var(--lc-tabbar);overflow-x:auto;scrollbar-width:none}
+.workbench>.toolbar::-webkit-scrollbar{display:none}
+.workbench>.toolbar .toolbarGroup{flex-wrap:nowrap}
+.workbench .toolbarViews>button{border-color:transparent;background:transparent;color:var(--work-muted);font-size:13px;font-weight:500;padding:4px 9px;white-space:nowrap}
+.workbench .toolbarViews>button:hover{color:var(--work-ink);background:var(--lc-chip)}
+.workbench .toolbarViews>button[aria-pressed=true]{color:var(--work-ink);background:transparent;border-color:transparent;font-weight:600}
+.workbench .toolbarViews>button[aria-pressed=true] svg{color:#e9ac41}
+.workbench .toolbarViews>.layoutControl{border-color:transparent;background:transparent;color:var(--work-muted);font-size:12px}
+.workbench .toolbarViews>.layoutControl:hover{background:var(--lc-chip)}
+.workbench .toolbarFiles{margin-inline-start:auto;gap:2px}
+.workbench .toolbarFiles>button{border-color:transparent;background:transparent;color:var(--work-muted);min-width:30px;padding:4px 7px}
+.workbench .toolbarFiles>button:hover{color:var(--work-ink);background:var(--lc-chip)}
+.fileLabel{display:none}
+@container (min-width: 1300px){.fileLabel{display:inline}}
+.symbolPalette{padding:3px 6px;gap:6px}
+.symbolButtons{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;min-width:0}
+.symbolPalette>a{flex:none;white-space:nowrap;max-width:none}
+.tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:4px 6px;gap:4px;background:transparent;border-bottom:1px solid var(--work-line)}
+.tools::-webkit-scrollbar{display:none}
+.tools>button{white-space:nowrap;flex:none}
+.tools .schematicTheme{flex:none;white-space:nowrap}
+.editorFooter{flex:none;display:flex;align-items:center;min-height:26px;padding:0 10px;border-top:1px solid var(--work-line);background:var(--work-bg)}
+.editorFooter .toolHint{width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.workbench .symbolButtons button{flex:none}.symbolButtons span{white-space:nowrap}
+.designCheckFeedback:empty{padding:0!important;border:0!important;min-height:0!important;margin:0!important}
+.workbench>.toolbar>.toolbarGroup{flex:none}
+@container (max-width: 560px){.workbench>.toolbar{flex-wrap:wrap;padding-block:2px}.workbench .toolbarFiles{margin-inline-start:0}}
+@container (max-width: 560px){.workbench>.toolbar>.toolbarGroup{flex:1 1 auto;flex-wrap:wrap}.workbench .toolbarViews>button{padding-inline:7px}}

@@ -121,3 +121,24 @@
 .workspace[data-description-open=false] .body { grid-template-columns:minmax(0,1fr); }
 .workspace[data-description-open=false] .problem,.workspace[data-description-open=false] .body > .resizeHandle { display:none; }
 }
+
+/* LeetCode-style panel cards, matching the analog challenge workspace. */
+.workspace{--lc-canvas:#f0f0f0;--lc-panel:#fff;--lc-tabbar:#fafafa;--lc-border:#e5e5e5;--lc-chip:#0000000a;border:0;border-radius:0;background:var(--lc-canvas)}
+:global([data-theme=dark]) .workspace{--lc-canvas:#0f0f0f;--lc-panel:#262626;--lc-tabbar:#333;--lc-border:#333;--lc-chip:#ffffff14}
+.toolbar{border-bottom:0;background:var(--lc-canvas);padding:4px 2px 8px}
+.body{gap:0}
+.problem,.editorArea,.results{border:1px solid var(--lc-border);border-radius:8px;background:var(--lc-panel)}
+.sectionTitle{padding:0 14px;min-height:36px;background:var(--lc-tabbar);border-bottom:1px solid var(--lc-border);font-size:13px}
+.sectionTitle svg{color:var(--amber-dark)}
+.filebar,.resultsHeader{min-height:36px;padding:0 6px;background:var(--lc-tabbar);border-bottom:1px solid var(--lc-border)}
+.filebar .tabs button,.resultsHeader .tabs button,.workspaceTabs button{border-color:transparent;background:transparent;color:var(--muted);font-size:13px;padding:4px 9px}
+.filebar .tabs button:hover,.resultsHeader .tabs button:hover,.workspaceTabs button:hover{border-color:transparent;background:var(--lc-chip);color:var(--ink)}
+.filebar .tabs button[aria-selected=true],.resultsHeader .tabs button[aria-selected=true],.workspaceTabs button[aria-selected=true]{background:transparent;color:var(--ink);font-weight:600}
+.resultsHeader .tabs button[aria-selected=true] svg{color:var(--amber-dark)}
+.workspace .run{background:#2cbb5d;border-color:#2cbb5d;color:#fff;font-weight:600}
+.workspace .run:hover{background:#29a854;border-color:#29a854}
+.problemContent{padding:16px 20px}
+.problem h1{font-size:24px;font-weight:600;letter-spacing:-.3px;margin:6px 0 14px}
+.problem p,.problem li{font-size:14px;line-height:1.6}
+.topic{display:inline-flex;padding:3px 10px;border-radius:21px;background:var(--lc-chip);font-size:12px;letter-spacing:0}
+.footnote{background:var(--lc-canvas)}
