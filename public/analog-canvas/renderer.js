@@ -19,11 +19,15 @@ export function analogSymbolDefinition(element) {
   return definitions[type];
 }
 const controlledSwitch = 'externally-controlled-switch';
+export const GROUND_SCALE = 0.75;
+export const PASSIVE_SCALE = 1.2;
 const isSwitch = (symbol) => symbol.id === 'ideal-switch' || symbol.id === controlledSwitch;
 
 export function analogPrimitives(symbol, closed = false) {
   // Presentation derivatives requested by the user; original catalog and pins stay intact.
   if (symbol.id === 'resistor') return [{kind:'path',data:'M 0 -20 L 0 -14 L -5 -11.5 L 5 -7 L -5 -2.5 L 5 2.5 L -5 7 L 5 11.5 L 0 14 L 0 20',style:{lineCap:'round',lineJoin:'round'}}];
+  // Classic four-hump inductor; the catalog's looped coil reads as clipped at schematic zoom.
+  if (symbol.id === 'inductor-compact') return [{kind:'path',data:'M 0 -20 L 0 -16 A 4 4 0 0 1 0 -8 A 4 4 0 0 1 0 0 A 4 4 0 0 1 0 8 A 4 4 0 0 1 0 16 L 0 20',style:{lineCap:'round',lineJoin:'round'}}];
   if (symbol.id === 'ground') return [{kind:'line',from:{x:0,y:-10},to:{x:0,y:0}},...[[10,0],[6,6],[2.5,12]].map(([half,y])=>({kind:'line',from:{x:-half,y},to:{x:half,y},style:{lineCap:'round'}}))];
   const variant = symbol.variants?.find((item) => item.id === symbol.defaultVariantId);
   const primitives = [...symbol.primitives.filter((primitive) => !variant?.hiddenPrimitiveParts?.includes(primitive.part)), ...(variant?.additionalPrimitives ?? [])];
@@ -73,14 +77,16 @@ export function analogPlacement(symbol, definition, element) {
   const [a, b] = pins.length === 3 && !amplifier && symbol.id !== controlledSwitch ? [1, 2] : [0, 1];
   if (pins.length === 1) {
     // Ground is an absolute reference, so its bars always face down the page.
-    const c = 1, s = 0;
+    // Drawn at three quarters so it reads at the same weight as an op-amp.
+    const c = GROUND_SCALE, s = 0;
     return { matrix: [c, s, -s, c, posts[0].x - c * pins[0].x + s * pins[0].y, posts[0].y - s * pins[0].x - c * pins[0].y], pins, posts };
   }
   const length = (p, q) => Math.hypot(q.x - p.x, q.y - p.y);
   const sourceLength = length(pins[a], pins[b]), targetLength = length(posts[a], posts[b]);
   if (sourceLength < 1e-6 || targetLength < 2) return null;
   // Span beyond the fitted body belongs to the lead extensions.
-  const bodyScale = symbol.id === 'resistor' || symbol.id === 'inductor-compact' ? 1.5 : 1;
+  // Resistor and inductor bodies sit slightly above catalog size to match the op-amp's visual weight.
+  const bodyScale = symbol.id === 'resistor' || symbol.id === 'inductor-compact' ? PASSIVE_SCALE : 1;
   let scale = Math.min(targetLength / sourceLength, bodyScale);
   let reflection = 1;
   if (pins.length === 3) {
