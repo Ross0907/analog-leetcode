@@ -76,9 +76,10 @@ export function analogPlacement(symbol, definition, element) {
   const amplifier = symbol.id === 'opamp-wide';
   const [a, b] = pins.length === 3 && !amplifier && symbol.id !== controlledSwitch ? [1, 2] : [0, 1];
   if (pins.length === 1) {
-    // Ground is an absolute reference, so its bars always face down the page.
+    // Ground follows its native direction, so it can be rotated. Down is the default.
+    const gx = element.getEndpointX(1) - posts[0].x, gy = element.getEndpointY(1) - posts[0].y, span = Math.hypot(gx, gy);
     // Drawn at three quarters so it reads at the same weight as an op-amp.
-    const c = GROUND_SCALE, s = 0;
+    const c = span > 0 ? GROUND_SCALE * gy / span : GROUND_SCALE, s = span > 0 ? -GROUND_SCALE * gx / span : 0;
     return { matrix: [c, s, -s, c, posts[0].x - c * pins[0].x + s * pins[0].y, posts[0].y - s * pins[0].x - c * pins[0].y], pins, posts };
   }
   const length = (p, q) => Math.hypot(q.x - p.x, q.y - p.y);

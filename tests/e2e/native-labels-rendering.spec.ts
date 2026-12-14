@@ -78,7 +78,7 @@ test('routed wire picking reports its real polyline and path fraction at a bend-
   expect(result.path.length).toBeGreaterThanOrEqual(3);expect(result.same).toBe(true);expect(result.pixelError).toBeLessThanOrEqual(1);expect(result.fraction).toBeCloseTo(result.expected,2);
 });
 
-test('reset retains probes and source tables while ground artwork faces down and PWL metadata is truthful',async({page})=>{
+test('reset retains probes and source tables while ground keeps its direction and PWL metadata is truthful',async({page})=>{
   await open(page,divider.replace('g 96 240 96 288','g 96 240 32 240'));
   const result=await page.evaluate(()=>{
     const api=(window as unknown as {CircuitJS1:AdvancedCircuitJsApi}).CircuitJS1,old=api.getElements();
@@ -88,7 +88,7 @@ test('reset retains probes and source tables while ground artwork faces down and
     const xml=new DOMParser().parseFromString(ground.exportElement(),'application/xml');
     return {before,time:api.getTime(),running:api.isRunning(),identities:old.every((e,i)=>api.getElements()[i]===e),info:old[0].getInfo(),source:old[0].exportElement(),ground:xml.documentElement.getAttribute('x'),post:[ground.getPostX(0),ground.getPostY(0)]};
   });
-  expect(result.before).toBeGreaterThan(0);expect(result.time).toBe(0);expect(result.running).toBe(false);expect(result.identities).toBe(true);expect(result.info.join(' ')).toContain('PWL');expect(result.info.join(' ')).not.toContain('Hz');expect(result.source).toContain('pwl=');expect(result.post).toEqual([96,240]);expect(result.ground).toBe('96 240 96 264');
+  expect(result.before).toBeGreaterThan(0);expect(result.time).toBe(0);expect(result.running).toBe(false);expect(result.identities).toBe(true);expect(result.info.join(' ')).toContain('PWL');expect(result.info.join(' ')).not.toContain('Hz');expect(result.source).toContain('pwl=');expect(result.post).toEqual([96,240]);expect(result.ground).toBe('96 240 32 240');
 });
 
 test('palette sources place vertically with a real grounded return and preserve imported floating sources',async({page})=>{

@@ -93,3 +93,25 @@ export function currentProbeElementAt(api: CircuitJsApi, x: number, y: number) {
   }
   return closest;
 }
+
+export type CircuitPin = { element: CircuitJsElement; post: number; node: number };
+/** Remember which net every terminal was on, including wires a later edit may remove. */
+export const circuitPins = (elements: CircuitJsElement[]): CircuitPin[] => elements.flatMap(element =>
+  Array.from({ length: element.getPostCount() }, (_, post) => ({ element, post, node: element.getNodeId(post) })));
+
+/** Editing can replace the wire a probe sits on. Keep the probe on the same net, or drop it if that net is gone. */
+export function keepProbesAttached(probes: CircuitJsProbe[], elements: CircuitJsElement[], pins: CircuitPin[]) {
+  const present = new Set(elements);
+  return probes.flatMap(probe => {
+    if (present.has(probe.element)) return [probe];
+    const node = pins.find(pin => pin.element === probe.element && pin.post === probe.post)?.node;
+    if (node === undefined) return [];
+    const survivors = pins.filter(pin => pin.node === node && present.has(pin.element));
+    if (probe.kind === 'current') {
+      const wire = survivors.find(pin => isProbeWire(pin.element));
+      return isProbeWire(probe.element) && wire ? [{ ...probe, element: wire.element, post: 0, anchorFraction: .5 }] : [];
+    }
+    const anchor = survivors.find(pin => !isProbeWire(pin.element)) ?? survivors[0];
+    return anchor ? [{ ...probe, anchorFraction: undefined, ...clearProbeAttachment(elements, anchor.element, anchor.post) }] : [];
+  });
+}

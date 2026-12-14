@@ -73,13 +73,14 @@ test('BJT collector and emitter extensions follow their upstream terminal axis u
   }
 });
 
-test('ground bars always face downward without moving their electrical post', () => {
+test('ground bars follow the native direction while the electrical post stays fixed', () => {
   for (const [x,y] of [[0,32],[0,-32],[32,0],[-32,0]]) {
     const elm={getType:()=> 'GroundElm',getPostCount:()=>1,getPostX:()=>200,getPostY:()=>160,getEndpointX:()=>200+x,getEndpointY:()=>160+y};
     const placement=analogPlacement(manifest.symbols.ground,analogSymbolDefinition(elm),elm);
-    assert(placement); assert.equal(Math.abs(placement.matrix[1]),0); assert.equal(Math.abs(placement.matrix[2]),0);
-    assert(placement.matrix[3]>0); assert.deepEqual(placement.posts,[{x:200,y:160}]);
-    assert.equal(placement.matrix[5]+placement.matrix[3]*-10,160);
+    assert(placement); const m=placement.matrix;
+    assert.deepEqual(placement.posts,[{x:200,y:160}]);
+    assert.deepEqual([m[2]*-10+m[4],m[3]*-10+m[5]],[200,160],'The drawn pin must stay on the electrical post.');
+    assert(m[2]*x+m[3]*y>0,'The bars must point along the native direction.');
   }
 });
 

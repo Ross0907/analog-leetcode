@@ -26,7 +26,7 @@ import { applyNativeSource } from '../../lib/circuitjs-advanced';
 import ReusableBlockLibrary from './reusable-block-library';
 import DesignCheckPanel, { type CompletedDesignCheck, type DesignCheckSaveStatus } from './design-check-panel';
 import { evaluateDesignChecks, type DesignCheck } from '../../lib/design-checks';
-import { clearProbeAttachment, currentProbeElementAt, probeAttachment, probeNodeName, probePayloadAppearance, spiceProbeMatches, spiceProbePayloadAppearance } from '../../lib/circuitjs-probes';
+import { clearProbeAttachment, currentProbeElementAt, probeAttachment, probeNodeName, probePayloadAppearance, spiceProbeMatches, spiceProbePayloadAppearance, circuitPins, keepProbesAttached, type CircuitPin } from '../../lib/circuitjs-probes';
 import { formatEngineering } from '../../lib/engineering';
 import { InlineColorPicker } from './color-picker';
 import { probeCursor } from '../../lib/probe-cursor';
@@ -156,6 +156,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
   const spiceCurrentBindingsRef = useRef<{element:CircuitJsElement;expression:string;post?:number}[]>([]);
   const [spiceLinked, setSpiceLinked] = useState(false);
   const previousElementsRef = useRef<CircuitJsElement[]>([]);
+  const probePinsRef = useRef<CircuitPin[]>([]);
   const previousAnalysisElementsRef = useRef<CircuitJsElement[]>([]);
   const revisionRef = useRef<number | undefined>(undefined);
   const sourceSnapshotsRef = useRef(new Map<CircuitJsElement, string>());
@@ -480,7 +481,8 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
           sourceSnapshotsRef.current = new Map(nativeElements.map(element => [element, element.exportElement()]));
           setError(api.getStopMessage());
           setElements(nativeElements);
-          const previous = probesRef.current.filter((probe) => nativeElements.includes(probe.element));
+          const previous = keepProbesAttached(probesRef.current, nativeElements, probePinsRef.current);
+          probePinsRef.current = circuitPins(nativeElements);
           if (restoredProbesRef.current) {
             const restored = restoredProbesRef.current.flatMap((probe) => {
               const element = nativeElements[probe.elementIndex];
@@ -861,7 +863,7 @@ export function CircuitJsWorkbench({ fillWindow = false, initialCircuit = CIRCUI
         <iframe ref={iframeRef} className={styles.frame} title="CircuitJS schematic editor" src="/embedded/circuitjs/circuitjs.html?running=false&hideSidebar=true&hideInfoBox=true&usResistors=true&cct=%24%204%200.000001%2010%2050%205%2050%205e-11" allow="clipboard-read; clipboard-write"/>
         {nativeApi && <SchematicProbeOverlay api={apiRef} frame={iframeRef} probes={probes} disabled={capturing} onChange={updateProbes} onMessage={setStatus} selectedProbeIds={selectedProbeIds} onSelectProbe={selectProbe}/>}
       </div>
-      <div className={styles.editorFooter}><span className={styles.toolHint}>{mode === 'edit' ? 'W: wire · drag text: move · double-click: edit · R over label: rotate · Ctrl/⌘ + scroll: zoom' : 'Place the probe tip on a wire or terminal · repeat for more channels · Esc: finish'}</span></div>
+      <div className={styles.editorFooter}><span className={styles.toolHint}>{mode === 'edit' ? 'W: wire · drag text: move · double-click: edit · R: rotate · X/Y: mirror · Ctrl/⌘ + scroll: zoom' : 'Place the probe tip on a wire or terminal · repeat for more channels · Esc: finish'}</span></div>
       <WorkspaceDivider label="Resize schematic height" orientation="horizontal" value={editorHeight} minimum={300} maximum={1200} defaultValue={640} step={30} onChange={value => { setEditorHeight(value); persistLayout({ editorHeight: value }); }} onActive={setResizing} className={styles.horizontalDivider}/>
       <ReusableBlockLibrary api={nativeApi} challengeSlug={analysis?.challengeSlug} onCircuitChange={() => { setPayload(null); setSpicePayload(null); setStatus('Block selected. Place it in the schematic and connect its terminals.'); }}/>
     </div>

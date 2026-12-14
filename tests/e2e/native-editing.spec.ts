@@ -36,7 +36,7 @@ test('moving a component keeps legacy wires and directly attached parts electric
   await page.mouse.move(end.x, end.y, { steps: 10 }); await page.mouse.up();
   await expect.poll(() => page.evaluate(() => window.CircuitJS1.getElements().some((element) => element.getType() === 'ResistorElm' && element.getPostX(0) === 160 && element.getPostY(0) === 144))).toBe(true);
   await expect.poll(() => output(page)).toBeCloseTo(5, 6);
-  expect(await page.evaluate(() => window.CircuitJS1.getElements().some((element) => element.getType() === 'RoutedWireElm'))).toBe(true);
+  expect(await page.evaluate(() => window.CircuitJS1.getElements().filter((element) => /WireElm$/.test(element.getType())).every((wire) => wire.getPostX(0) === wire.getPostX(1) || wire.getPostY(0) === wire.getPostY(1)))).toBe(true);
   await page.keyboard.press('Control+z');
   await expect.poll(() => page.evaluate(() => window.CircuitJS1.getElements().some((element) => element.getType() === 'ResistorElm' && element.getPostX(0) === 160 && element.getPostY(0) === 80))).toBe(true);
   await expect.poll(() => output(page)).toBeCloseTo(5, 6);
