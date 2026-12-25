@@ -8,3 +8,21 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'
+
+# File names under these paths contain a content hash, so they never change.
+/_next/static/chunks/*
+  Cache-Control: public, max-age=31536000, immutable
+/_next/static/css/*
+  Cache-Control: public, max-age=31536000, immutable
+/_next/static/_vinext_fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Symbols and icons keep their names, so refresh them in the background.
+/analog-canvas/svg/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+/kicad/svg/*
+  Cache-Control: public, max-age=3600, stale-while-revalidate=604800
+/favicon.*
+  Cache-Control: public, max-age=86400
+/og.png
+  Cache-Control: public, max-age=86400

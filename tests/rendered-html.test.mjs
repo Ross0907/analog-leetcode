@@ -574,3 +574,11 @@ test("public solution distributions use one personal best, tied places and the c
   assert.equal(compared.status, 200);
   assert.deepEqual((await compared.json()).comparison, { rank: 2, percentile: 0, tied: 2, others: 3 });
 });
+
+test("only content-hashed editor files are cached permanently", async () => {
+  const editor = await readdir(new URL("../public/circuitjs/circuitjs1/", import.meta.url));
+  const hashed = editor.find((name) => name.endsWith(".cache.js"));
+  const get = (path) => app.fetch(`https://anacode.example/embedded/circuitjs/${path}`);
+  assert.match((await get(`circuitjs1/${hashed}`)).headers.get("cache-control"), /immutable/);
+  assert.doesNotMatch((await get("circuitjs1/circuitjs1.nocache.js")).headers.get("cache-control") ?? "", /immutable/);
+});

@@ -41,6 +41,8 @@ async function serveRuntimeAsset(request: Request, assets: Fetcher, url: URL, em
   headers.set("X-Frame-Options", "SAMEORIGIN");
   headers.set("Referrer-Policy", referrerPolicy);
   headers.set("Content-Security-Policy", policy);
+  // GWT names compiled editor files by content hash, so browsers can keep them.
+  if (response.ok && /\/[0-9A-F]{32}\.cache\.js$/.test(url.pathname)) headers.set("Cache-Control", "public, max-age=31536000, immutable");
   // Static asset hosts can canonicalize index.html before serving its body.
   // Keep the redirect on the Worker route so it retains the frame headers.
   const location = headers.get("Location");
