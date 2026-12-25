@@ -26,6 +26,8 @@ export const metadata: Metadata = {
     apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
   },
   robots: { googleBot: { "max-image-preview": "large" } },
+  // Proves ownership in Google Search Console. Keep it, or the property loses verification.
+  verification: { google: "nBzIqpAt57XLCeQMUu4AHNRSMIjXMsgVYz4tAaNQTf4" },
 };
 
 export default function RootLayout({
